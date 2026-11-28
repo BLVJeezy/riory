@@ -1002,78 +1002,26 @@ function PasswordPanel({ email }: { email: string }) {
   );
 }
 
-function SignaturePad({ onChange }: { onChange: (dataUrl: string | null) => void }) {
-  const ref = useRef<HTMLCanvasElement | null>(null);
-  const drawing = useRef(false);
-  const dirty = useRef(false);
-
-  useEffect(() => {
-    const c = ref.current;
-    if (!c) return;
-    const ratio = window.devicePixelRatio || 1;
-    const rect = c.getBoundingClientRect();
-    c.width = rect.width * ratio;
-    c.height = rect.height * ratio;
-    const ctx = c.getContext("2d");
-    if (!ctx) return;
-    ctx.scale(ratio, ratio);
-    ctx.lineWidth = 2.2;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = "#111827";
-  }, []);
-
-  const pos = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
-  };
-  const down = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    e.currentTarget.setPointerCapture(e.pointerId);
-    drawing.current = true;
-    const ctx = e.currentTarget.getContext("2d");
-    const p = pos(e);
-    ctx?.beginPath();
-    ctx?.moveTo(p.x, p.y);
-  };
-  const move = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!drawing.current) return;
-    const ctx = e.currentTarget.getContext("2d");
-    const p = pos(e);
-    ctx?.lineTo(p.x, p.y);
-    ctx?.stroke();
-    dirty.current = true;
-  };
-  const up = () => {
-    if (!drawing.current) return;
-    drawing.current = false;
-    if (dirty.current && ref.current) onChange(ref.current.toDataURL("image/png"));
-  };
-  const clear = () => {
-    const c = ref.current;
-    c?.getContext("2d")?.clearRect(0, 0, c.width, c.height);
-    dirty.current = false;
-    onChange(null);
-  };
-
-  return (
-    <div className="space-y-1.5">
-      <div className="flex items-center justify-between">
-        <Label>Handtekening</Label>
-        <button type="button" onClick={clear} className="text-xs font-medium text-gray-500 underline underline-offset-2">
-          Wissen
-        </button>
-      </div>
-      <canvas
-        ref={ref}
-        onPointerDown={down}
-        onPointerMove={move}
-        onPointerUp={up}
-        onPointerLeave={up}
-        className="h-36 w-full touch-none rounded border-2 border-dashed border-gray-300 bg-white"
-        aria-label="Teken hier uw handtekening"
-      />
-    </div>
-  );
+/**
+ * Customers approve with one checkbox, no drawn signature. The quote still needs a signature
+ * image, so we draw a small stamp with their name, the date and how they approved.
+ */
+function approvalStamp(name: string): string {
+  const c = document.createElement("canvas");
+  c.width = 600;
+  c.height = 160;
+  const ctx = c.getContext("2d");
+  if (!ctx) return "";
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = "#111827";
+  ctx.font = "italic 600 40px Georgia, 'Times New Roman', serif";
+  ctx.fillText(name.slice(0, 40), 16, 64);
+  ctx.fillStyle = "#4b5563";
+  ctx.font = "20px Helvetica, Arial, sans-serif";
+  const when = new Date().toLocaleString("nl-BE", { timeZone: "Europe/Brussels", dateStyle: "short", timeStyle: "short" });
+  ctx.fillText(`Akkoord via klantenportaal riory.be · ${when}`, 16, 120);
+  return c.toDataURL("image/png");
 }
 
 const DECLINE_REASONS = ["Te duur", "Ander bedrijf gekozen", "Werken niet meer nodig", "Later opnieuw bekijken"];
@@ -1094,8 +1042,6 @@ function QuoteDialog({
   onAuthError: () => void;
 }) {
   const [mode, setMode] = useState<"view" | "approve" | "decline">("view");
-  const [name, setName] = useState(defaultName);
-  const [signature, setSignature] = useState<string | null>(null);
   const [agree, setAgree] = useState(false);
   const [options, setOptions] = useState<number[]>([]);
   const [reasons, setReasons] = useState<string[]>([]);
@@ -1104,15 +1050,14 @@ function QuoteDialog({
 
   useEffect(() => {
     setMode("view");
-    setSignature(null);
     setAgree(false);
     setOptions([]);
     setReasons([]);
     setReasonText("");
-    setName(defaultName);
-  }, [quote?.id, defaultName]);
+  }, [quote?.id]);
 
   if (!quote) return null;
+  const approverName = defaultName.trim() || "Klant";
   const lines = quote.lines ?? [];
   const base = lines.filter((l) => !l.optional).reduce((s, l) => s + l.amount, 0);
   const extra = lines.filter((l) => l.optional && options.includes(l.index)).reduce((s, l) => s + l.amount, 0);
@@ -1129,10 +1074,12 @@ function QuoteDialog({
         await decideQuote({
           quoteId: quote!.id,
           decision,
-          ...(decision === "akkoord" ? { name: name.trim(), signature: signature ?? "", options } : { reason }),
+          ...(decision === "akkoord"
+            ? { name: approverName, signature: approvalStamp(approverName), options }
+            : { reason }),
         });
       }
-      await onDone(quote!.id, decision, name.trim());
+      await onDone(quote!.id, decision, approverName);
       toast.success(decision === "akkoord" ? "Bedankt! De offerte is goedgekeurd. Riory plant de werken in." : "Uw antwoord is doorgegeven aan Riory.");
       onClose();
     } catch (err) {
@@ -1209,11 +1156,6 @@ function QuoteDialog({
         {open && mode === "approve" && (
           <div className="space-y-3 rounded-md border border-emerald-200 bg-emerald-50/60 p-3">
             {lines.some((l) => l.optional) && <p className="text-xs text-gray-600">Vink hierboven de opties aan die u erbij wilt.</p>}
-            <div className="space-y-1.5">
-              <Label htmlFor="q-name">Uw naam</Label>
-              <Input id="q-name" className="h-11 bg-white" value={name} onChange={(e) => setName(e.target.value)} />
-            </div>
-            <SignaturePad onChange={setSignature} />
             <label className="flex items-start gap-2 text-sm text-gray-700">
               <Checkbox className="mt-0.5" checked={agree} onCheckedChange={(v) => setAgree(v === true)} />
               <span>
@@ -1226,7 +1168,7 @@ function QuoteDialog({
               </Button>
               <Button
                 className="h-11 gap-2 bg-emerald-600 font-semibold hover:bg-emerald-700"
-                disabled={busy || !agree || !signature || !name.trim()}
+                disabled={busy || !agree}
                 onClick={() => submit("akkoord")}
               >
                 {busy && <LoaderCircle className="h-4 w-4 animate-spin" />} Offerte goedkeuren
