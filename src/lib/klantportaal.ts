@@ -95,6 +95,8 @@ export type PortalOverview = {
     signedAt: string | null;
     hasPdf: boolean;
     cancelRequested?: boolean;
+    /** Today only: "vandaag" (planned), "onderweg" (crew on the way) or "bezig" (crew at work). */
+    liveStatus?: "vandaag" | "onderweg" | "bezig" | null;
   }[];
   invoices: {
     id: string;
@@ -129,6 +131,7 @@ export type PortalOverview = {
       optional: boolean;
     }[];
   }[];
+  maintenanceDue?: { service: string; label: string; lastDate: string; dueDate: string }[];
 };
 
 export type PortalAppointmentInput = {
@@ -144,6 +147,8 @@ export type PortalAppointmentInput = {
   projectName?: string;
   customerId?: string;
   service?: string;
+  /** Up to 4 JPEG data URLs, compressed in the browser. */
+  photos?: string[];
 };
 
 export type PortalProfileInput = {
@@ -208,6 +213,76 @@ export async function decideQuote(input: {
   reason?: string;
 }): Promise<void> {
   await call("quote-decision", input);
+}
+
+export type PortalPayment = {
+  beneficiary: string;
+  iban: string;
+  bic: string | null;
+  amount: number;
+  reference: string;
+  qr: string | null;
+};
+
+export async function fetchPayment(invoiceId: string): Promise<PortalPayment> {
+  return (await call("payment", { invoiceId })).json();
+}
+
+/** Shrink a photo to max 1600 px as JPEG, so a phone picture stays well under 1 MB. */
+export async function compressPhoto(file: File, max = 1600, quality = 0.78): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("Deze foto kan niet gelezen worden."));
+      el.src = url;
+    });
+    const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.naturalWidth * scale);
+    canvas.height = Math.round(img.naturalHeight * scale);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Foto verwerken mislukt.");
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", quality);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+// ---------------------------------------------------------------- riory.be admin
+
+export type PortalAdminStats = {
+  counts: Record<string, number>;
+  accounts: number;
+  activeLast30: number;
+  people: { email: string; lastLogin: string | null }[];
+  automations: { appointment_reminder: boolean; review_request: boolean; maintenance_reminder: boolean };
+};
+
+async function adminCall(action: string, accessToken: string, body: unknown = {}) {
+  const res = await fetch(`${PORTAL_API}/${action}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const err = (await res.json().catch(() => null)) as { error?: string } | null;
+    throw new Error(err?.error ?? "Laden mislukt.");
+  }
+  return res.json();
+}
+
+export function loadPortalAdminStats(accessToken: string): Promise<PortalAdminStats> {
+  return adminCall("admin-stats", accessToken);
+}
+
+export function savePortalAutomations(
+  accessToken: string,
+  value: PortalAdminStats["automations"],
+): Promise<PortalAdminStats["automations"]> {
+  return adminCall("admin-automations", accessToken, value);
 }
 
 export async function cancelAppointment(input: { workOrderId: string; reason?: string }): Promise<void> {

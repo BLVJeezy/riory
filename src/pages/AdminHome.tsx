@@ -4,6 +4,7 @@ import {
   BarChart3,
   ChevronRight,
   ClipboardList,
+  Users,
   ExternalLink,
   LogOut,
   PencilRuler,
@@ -31,6 +32,13 @@ const TEGELS: Tegel[] = [
     icon: BarChart3,
     kleur: "bg-primary text-primary-foreground",
     to: "/admin/statistieken",
+  },
+  {
+    titel: "Klantportaal",
+    uitleg: "Gebruik door klanten en automatische mails",
+    icon: Users,
+    kleur: "bg-orange-500 text-white",
+    to: "/admin/klantportaal",
   },
   {
     titel: "Werkbonnen",

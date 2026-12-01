@@ -6,6 +6,13 @@ import {
   CalendarClock,
   CalendarPlus,
   CheckCircle2,
+  BellRing,
+  Wrench,
+  Truck,
+  X,
+  ImagePlus,
+  Camera,
+  QrCode,
   KeyRound,
   EyeOff,
   FileText,
@@ -62,6 +69,9 @@ import {
   requestAppointment,
   requestInvoiceCopy,
   reportProblem,
+  fetchPayment,
+  compressPhoto,
+  type PortalPayment,
   requestPasswordReset,
   passwordLogin,
   setNewPassword,
@@ -1322,6 +1332,113 @@ function AppointmentDialog({
   );
 }
 
+const LIVE_STYLE: Record<"vandaag" | "onderweg" | "bezig", { short: string; title: string; pill: string; box: string; icon: string }> = {
+  vandaag: {
+    short: "Vandaag",
+    title: "Riory komt vandaag bij u langs",
+    pill: "bg-sky-600 text-white",
+    box: "border-sky-200 bg-sky-50",
+    icon: "bg-sky-600 text-white",
+  },
+  onderweg: {
+    short: "Onderweg",
+    title: "De technieker is onderweg naar u",
+    pill: "bg-amber-500 text-white",
+    box: "border-amber-200 bg-amber-50",
+    icon: "bg-amber-500 text-white",
+  },
+  bezig: {
+    short: "Aan het werk",
+    title: "De technieker is bij u aan het werk",
+    pill: "bg-emerald-600 text-white",
+    box: "border-emerald-200 bg-emerald-50",
+    icon: "bg-emerald-600 text-white",
+  },
+};
+
+function CopyRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3 border-b px-3 py-2.5 last:border-0">
+      <div className="min-w-0">
+        <p className="text-xs text-gray-500">{label}</p>
+        <p className="break-all font-medium tabular-nums text-gray-900">{value}</p>
+      </div>
+      <button
+        type="button"
+        onClick={() => {
+          void navigator.clipboard?.writeText(value.replace(/\s/g, label === "IBAN" ? "" : " ").trim());
+          toast.success(`${label} gekopieerd`);
+        }}
+        className="shrink-0 rounded border px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50"
+      >
+        Kopieer
+      </button>
+    </div>
+  );
+}
+
+function PaymentDialog({
+  target,
+  onClose,
+  onAuthError,
+}: {
+  target: { id: string; title: string } | null;
+  onClose: () => void;
+  onAuthError: () => void;
+}) {
+  const [pay, setPay] = useState<PortalPayment | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    setPay(null);
+    setError("");
+    if (!target) return;
+    let cancelled = false;
+    fetchPayment(target.id)
+      .then((p) => !cancelled && setPay(p))
+      .catch((e) => {
+        if (e instanceof PortalAuthError || e instanceof PortalAccessError) return onAuthError();
+        if (!cancelled) setError(e instanceof Error ? e.message : "Betaalgegevens laden mislukt.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [target, onAuthError]);
+
+  return (
+    <Dialog open={!!target} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-h-[92dvh] max-w-sm overflow-y-auto">
+        <div>
+          <DialogTitle className="text-lg">{target?.title} betalen</DialogTitle>
+          <DialogDescription className="mt-1">Scan de code met uw bankapp. Bedrag en mededeling staan al ingevuld.</DialogDescription>
+        </div>
+        {error ? (
+          <p className="rounded bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+        ) : !pay ? (
+          <div className="flex h-60 items-center justify-center">
+            <LoaderCircle className="h-6 w-6 animate-spin text-primary" />
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-col items-center gap-2">
+              {pay.qr && <img src={pay.qr} alt="Betaal-QR-code" className="h-56 w-56 rounded border bg-white p-1" />}
+              <p className="text-2xl font-bold tabular-nums text-gray-900">{euro(pay.amount)}</p>
+            </div>
+            <div className="rounded-md border text-sm">
+              <CopyRow label="Begunstigde" value={pay.beneficiary} />
+              <CopyRow label="IBAN" value={pay.iban.replace(/(.{4})/g, "$1 ").trim()} />
+              {pay.bic && <CopyRow label="BIC" value={pay.bic} />}
+              <CopyRow label="Mededeling" value={pay.reference} />
+            </div>
+            <p className="text-xs text-gray-500">
+              Betaalde u al? Dan verschijnt de factuur binnen enkele dagen als betaald.
+            </p>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 type PortalPage = "home" | "werkbonnen" | "facturen" | "offertes" | "afspraak" | "gegevens";
 const PORTAL_BASE = "/klantportaal";
 const PAGE_PATH: Record<PortalPage, string> = {
@@ -1567,8 +1684,42 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
   const [worksitePostalCode, setWorksitePostalCode] = useState("");
   const [worksiteCity, setWorksiteCity] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [service, setService] = useState("");
+  const [service, setService] = useState(() => {
+    const want = new URLSearchParams(location.search).get("dienst");
+    return want && rawData.services.some((sv) => sv.key === want) ? want : "";
+  });
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [payFor, setPayFor] = useState<{ id: string; title: string } | null>(null);
+  const hasLive = rawData.workOrders.some((w) => w.liveStatus);
+  // On the day of a visit, refresh every minute so "onderweg" / "aan het werk" shows up by itself.
+  useEffect(() => {
+    if (!hasLive) return;
+    const t = window.setInterval(() => void onReload(), 60_000);
+    return () => window.clearInterval(t);
+  }, [hasLive, onReload]);
+  async function addPhotos(files: FileList | null) {
+    if (!files?.length) return;
+    setPhotoBusy(true);
+    try {
+      const room = 4 - photos.length;
+      const picked = Array.from(files).filter((f) => f.type.startsWith("image/")).slice(0, room);
+      const done: string[] = [];
+      for (const f of picked) done.push(await compressPhoto(f));
+      setPhotos((cur) => [...cur, ...done].slice(0, 4));
+      if (files.length > room) toast.message("Maximum 4 foto's per aanvraag.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Foto toevoegen mislukt.");
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
   const readOnly = !!data.preview;
+
+  useEffect(() => {
+    const want = new URLSearchParams(location.search).get("dienst");
+    if (want && rawData.services.some((sv) => sv.key === want)) setService(want);
+  }, [location.search, rawData.services]);
 
   // Old links (?tab=afspraak) open the appointment page.
   useEffect(() => {
@@ -1623,6 +1774,7 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
         contactPhone: contactPhone || undefined,
         customerId: customerId || undefined,
         service: service || undefined,
+        photos: photos.length ? photos : undefined,
         urgent,
         worksiteDifferent,
         worksiteStreet: worksiteDifferent ? worksiteStreet : undefined,
@@ -1637,6 +1789,7 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
       setPrefPart("");
       setTermsAccepted(false);
       setRegenput("");
+      setPhotos([]);
       setRegenputOther("");
       setDakgoot({ v1: "", v2: "", v3: "" });
       setUrgent(false);
@@ -1676,6 +1829,7 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
     .filter((w) => w.stage === "gepland" && !w.cancelRequested && w.scheduledDate && w.scheduledDate >= today)
     .sort((a, b) => (a.scheduledDate ?? "").localeCompare(b.scheduledDate ?? ""))[0];
   const hasDone = data.workOrders.some((w) => w.stage === "afgewerkt");
+  const liveToday = data.workOrders.filter((w) => w.liveStatus && !w.cancelRequested);
   const firstName = (data.customer?.name ?? "").trim();
 
   const navItems: { page: PortalPage; label: string; icon: React.ReactNode; badge?: number }[] = [
@@ -1695,6 +1849,9 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
           <Pill className={STAGE_STYLE[w.stage]}>{STAGE_LABEL[w.stage]}</Pill>
           {w.urgent && w.stage !== "afgewerkt" && <Pill className="bg-red-600 text-white">Dringend</Pill>}
           {w.cancelRequested && <Pill className="bg-gray-200 text-gray-700">Geannuleerd</Pill>}
+          {w.liveStatus && !w.cancelRequested && (
+            <Pill className={LIVE_STYLE[w.liveStatus].pill}>{LIVE_STYLE[w.liveStatus].short}</Pill>
+          )}
         </div>
         {w.description && <p className="line-clamp-2 text-sm text-gray-600">{w.description}</p>}
         <p className="text-xs text-gray-500">
@@ -1748,8 +1905,19 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
             {i.workOrderNumber ? ` · werkbon #${i.workOrderNumber}` : ""}
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <span className="font-semibold tabular-nums text-gray-900">{euro(i.total)}</span>
+          {(i.state === "open" || i.state === "vervallen") && i.kind !== "creditnota" && i.openAmount > 0 && (
+            <Button
+              size="sm"
+              className="h-9 gap-1.5 px-3 font-semibold"
+              onClick={() => setPayFor({ id: i.id, title: `Factuur ${i.number}` })}
+              aria-label={`Factuur ${i.number} betalen`}
+            >
+              <QrCode className="h-4 w-4" />
+              <span className="hidden sm:inline">Betalen</span>
+            </Button>
+          )}
           <Button
             variant="outline"
             size="sm"
@@ -1836,6 +2004,26 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
           </Button>
         }
       />
+      {liveToday.map((w) => (
+        <button
+          key={w.id}
+          type="button"
+          onClick={() => setApptId(w.id)}
+          className={cn("mb-4 flex w-full items-center gap-3 rounded-md border p-4 text-left", LIVE_STYLE[w.liveStatus!].box)}
+        >
+          <span className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-full", LIVE_STYLE[w.liveStatus!].icon)}>
+            {w.liveStatus === "onderweg" ? <Truck className="h-5 w-5" /> : w.liveStatus === "bezig" ? <Wrench className="h-5 w-5" /> : <CalendarClock className="h-5 w-5" />}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold text-gray-900">{LIVE_STYLE[w.liveStatus!].title}</span>
+            <span className="block text-sm text-gray-600">
+              {w.scheduledFrom ? `Vandaag tussen ${w.scheduledFrom}${w.scheduledUntil ? ` en ${w.scheduledUntil}` : ""}` : "Vandaag"}
+              {w.address ? ` · ${w.address}` : ""}
+            </span>
+          </span>
+          <ChevronRight className="h-5 w-5 shrink-0 text-gray-400" />
+        </button>
+      ))}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile
           to={PAGE_PATH.werkbonnen}
@@ -1871,6 +2059,28 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
           tone="border-violet-100 bg-violet-50/70 text-violet-800"
         />
       </div>
+
+      {(data.maintenanceDue ?? []).length > 0 && (
+        <div className="mt-5 space-y-2">
+          {(data.maintenanceDue ?? []).map((m) => (
+            <div key={m.service} className="flex flex-col gap-3 rounded-md border border-emerald-200 bg-emerald-50 p-4 sm:flex-row sm:items-center">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+                <BellRing className="h-5 w-5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold text-gray-900">Tijd voor onderhoud: {m.label.toLowerCase()}</p>
+                <p className="text-sm text-gray-600">
+                  Laatst gedaan in {formatDate(m.lastDate, { month: "long", year: "numeric" })}. Regelmatig onderhoud voorkomt
+                  verstoppingen en dure herstellingen.
+                </p>
+              </div>
+              <Button asChild className="h-10 shrink-0 bg-emerald-600 font-semibold hover:bg-emerald-700">
+                <Link to={`${PAGE_PATH.afspraak}?dienst=${m.service}`}>Plan in</Link>
+              </Button>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="mt-5 grid gap-5 lg:grid-cols-2 lg:items-start">
         <Section title="Recente werkbonnen" count={data.workOrders.length} action={<SeeAll to={PAGE_PATH.werkbonnen} label="Alle" />}>
@@ -2174,6 +2384,46 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
                 </div>
               </div>
             </div>
+            <div className="space-y-2 rounded-md bg-white p-3.5 text-gray-900">
+              <p className="flex items-center gap-2 text-sm font-semibold">
+                <Camera className="h-4 w-4 text-primary" /> Foto's (optioneel)
+              </p>
+              <p className="text-xs text-gray-500">
+                Een foto van de verstopping, het lek of de put helpt ons om meteen het juiste materiaal mee te nemen. Max. 4.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {photos.map((src, idx) => (
+                  <div key={idx} className="relative h-20 w-20 overflow-hidden rounded border">
+                    <img src={src} alt={`Foto ${idx + 1}`} className="h-full w-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => setPhotos((cur) => cur.filter((_, k) => k !== idx))}
+                      aria-label={`Foto ${idx + 1} verwijderen`}
+                      className="absolute right-0.5 top-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+                {photos.length < 4 && (
+                  <label className="flex h-20 w-20 cursor-pointer flex-col items-center justify-center gap-1 rounded border-2 border-dashed border-gray-300 text-xs font-medium !text-gray-600 hover:bg-gray-50">
+                    {photoBusy ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <ImagePlus className="h-5 w-5" />}
+                    Toevoegen
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      className="sr-only"
+                      disabled={photoBusy}
+                      onChange={(e) => {
+                        void addPhotos(e.target.files);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                )}
+              </div>
+            </div>
             <div className="space-y-1.5">
               <Label htmlFor="pa-phone">Telefoon</Label>
               <Input id="pa-phone" className="h-11" type="tel" value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} />
@@ -2438,6 +2688,7 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
         onDone={quoteDone}
         onAuthError={onLogout}
       />
+      <PaymentDialog target={payFor} onClose={() => setPayFor(null)} onAuthError={onLogout} />
       <AppointmentDialog
         wo={data.workOrders.find((w) => w.id === apptId) ?? null}
         readOnly={readOnly}

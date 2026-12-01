@@ -26,6 +26,7 @@ import CookiePolicy from "./pages/CookiePolicy.tsx";
 import AdminLogin from "./pages/AdminLogin.tsx";
 import Admin from "./pages/Admin.tsx";
 import AdminHome from "./pages/AdminHome.tsx";
+import AdminKlantportaal from "./pages/AdminKlantportaal.tsx";
 import Klantportaal from "./pages/Klantportaal.tsx";
 import Werkingsproces from "./pages/Werkingsproces.tsx";
 import Unsubscribe from "./pages/Unsubscribe.tsx";
@@ -115,6 +116,7 @@ const AppRoutes = () => (
     <Route path="cookie-policy" element={<CookiePolicy />} />
     <Route path="admin/login" element={<AdminLogin />} />
     <Route path="admin" element={<AdminHome />} />
+    <Route path="admin/klantportaal" element={<AdminKlantportaal />} />
     <Route path="admin/statistieken" element={<Admin />} />
     <Route path="admin/werkingsproces" element={<Werkingsproces />} />
     <Route path="afspraak" element={<Afspraak />} />
