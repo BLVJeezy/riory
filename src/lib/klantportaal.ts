@@ -108,6 +108,9 @@ export type PortalOverview = {
     openAmount: number;
     state: PortalInvoiceState;
     workOrderNumber: number | null;
+    workOrderId?: string | null;
+    /** Set once the customer clicked "Ik heb betaald"; the invoice stays open until Riory confirms. */
+    paymentClaimedAt?: string | null;
   }[];
   quotes: {
     id: string;
@@ -228,6 +231,22 @@ export async function fetchPayment(invoiceId: string): Promise<PortalPayment> {
   return (await call("payment", { invoiceId })).json();
 }
 
+/** "Ik heb betaald": tells Riory; the invoice itself only changes once Riory confirms the payment. */
+export async function claimPayment(invoiceId: string): Promise<{ claimedAt: string }> {
+  return (await call("payment-claimed", { invoiceId })).json();
+}
+
+export type PortalPhoto = { id: string; workOrderId: string; url: string; createdAt: string; byCustomer: boolean };
+export async function loadVaultPhotos(): Promise<PortalPhoto[]> {
+  return ((await (await call("documents", {})).json()) as { photos: PortalPhoto[] }).photos ?? [];
+}
+
+/** Riory's WhatsApp, with the work order or invoice already named in the message. */
+export const RIORY_WHATSAPP = "32472502814";
+export function whatsappUrl(text: string): string {
+  return `https://wa.me/${RIORY_WHATSAPP}?text=${encodeURIComponent(text)}`;
+}
+
 /** Shrink a photo to max 1600 px as JPEG, so a phone picture stays well under 1 MB. */
 export async function compressPhoto(file: File, max = 1600, quality = 0.78): Promise<string> {
   const url = URL.createObjectURL(file);
@@ -312,13 +331,18 @@ export function brusselsTime(date: string, time: string | null): number {
 
 // Demo items (ids "demo-…", test account only) never reach the server: decisions are kept in this browser.
 const DEMO_KEY = "riory-klantportaal-demo";
-type DemoState = { quotes: Record<string, "akkoord" | "geweigerd">; cancels: Record<string, true>; signedName?: Record<string, string> };
+type DemoState = {
+  quotes: Record<string, "akkoord" | "geweigerd">;
+  cancels: Record<string, true>;
+  signedName?: Record<string, string>;
+  paid?: Record<string, string>;
+};
 export function readDemoState(): DemoState {
   try {
     const v = JSON.parse(localStorage.getItem(DEMO_KEY) ?? "null");
-    return { quotes: v?.quotes ?? {}, cancels: v?.cancels ?? {}, signedName: v?.signedName ?? {} };
+    return { quotes: v?.quotes ?? {}, cancels: v?.cancels ?? {}, signedName: v?.signedName ?? {}, paid: v?.paid ?? {} };
   } catch {
-    return { quotes: {}, cancels: {}, signedName: {} };
+    return { quotes: {}, cancels: {}, signedName: {}, paid: {} };
   }
 }
 export function writeDemoState(state: DemoState) {
@@ -333,6 +357,7 @@ export function applyDemoState(data: PortalOverview): PortalOverview {
   return {
     ...data,
     workOrders: data.workOrders.map((w) => (st.cancels[w.id] ? { ...w, cancelRequested: true } : w)),
+    invoices: data.invoices.map((i) => (st.paid?.[i.id] ? { ...i, paymentClaimedAt: st.paid[i.id] } : i)),
     quotes: data.quotes.map((q) =>
       st.quotes[q.id]
         ? {

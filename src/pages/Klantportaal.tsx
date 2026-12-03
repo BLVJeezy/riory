@@ -40,6 +40,10 @@ import {
   UserRound,
   Receipt,
   Star,
+  FolderLock,
+  MessageCircle,
+  BadgeCheck,
+  Images,
 } from "lucide-react";
 import logo from "@/assets/riory-logo-black.svg";
 import { Button } from "@/components/ui/button";
@@ -70,6 +74,10 @@ import {
   requestInvoiceCopy,
   reportProblem,
   fetchPayment,
+  claimPayment,
+  loadVaultPhotos,
+  whatsappUrl,
+  type PortalPhoto,
   compressPhoto,
   type PortalPayment,
   requestPasswordReset,
@@ -1327,6 +1335,9 @@ function AppointmentDialog({
             </a>
           </div>
         )}
+        <WhatsAppLink
+          text={`Hallo Riory, ik heb een vraag over mijn afspraak${wo.number ? ` (werkbon #${wo.number})` : ""} op ${formatDate(wo.scheduledDate, { weekday: "long", day: "numeric", month: "long" })}${wo.address ? `, ${wo.address}` : ""}.`}
+        />
       </DialogContent>
     </Dialog>
   );
@@ -1377,20 +1388,107 @@ function CopyRow({ label, value }: { label: string; value: string }) {
   );
 }
 
+function PhotoViewer({
+  view,
+  onChange,
+}: {
+  view: { list: PortalPhoto[]; index: number; title: string } | null;
+  onChange: (v: { list: PortalPhoto[]; index: number; title: string } | null) => void;
+}) {
+  if (!view) return null;
+  const photo = view.list[view.index];
+  if (!photo) return null;
+  const go = (d: number) => onChange({ ...view, index: (view.index + d + view.list.length) % view.list.length });
+  return (
+    <Dialog open onOpenChange={(v) => !v && onChange(null)}>
+      <DialogContent className="max-w-3xl gap-3 p-3 sm:p-4">
+        <div className="pr-8">
+          <DialogTitle className="text-base">{view.title}</DialogTitle>
+          <DialogDescription className="mt-0.5 text-xs">
+            Foto {view.index + 1} van {view.list.length} · {formatDate(photo.createdAt)}
+            {photo.byCustomer ? " · door u toegevoegd" : ""}
+          </DialogDescription>
+        </div>
+        <div className="flex max-h-[70dvh] items-center justify-center overflow-hidden rounded bg-gray-100">
+          <img src={photo.url} alt={`Foto ${view.index + 1} — ${view.title}`} className="max-h-[70dvh] w-auto object-contain" />
+        </div>
+        <div className="flex items-center justify-between gap-2">
+          {view.list.length > 1 ? (
+            <div className="flex gap-2">
+              <Button variant="outline" className="h-10" onClick={() => go(-1)}>
+                Vorige
+              </Button>
+              <Button variant="outline" className="h-10" onClick={() => go(1)}>
+                Volgende
+              </Button>
+            </div>
+          ) : (
+            <span />
+          )}
+          <a
+            href={photo.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-10 items-center gap-1.5 rounded border px-3 text-sm font-medium text-gray-800 hover:bg-gray-50"
+          >
+            <ExternalLink className="h-4 w-4" /> Volle grootte
+          </a>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function WhatsAppLink({ text, label = "Vraag via WhatsApp", className }: { text: string; label?: string; className?: string }) {
+  return (
+    <a
+      href={whatsappUrl(text)}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={cn(
+        "flex h-11 w-full items-center justify-center gap-2 rounded border border-[#25D366]/50 bg-[#25D366]/10 text-sm font-semibold text-[#128C4B] hover:bg-[#25D366]/20",
+        className,
+      )}
+    >
+      <MessageCircle className="h-4 w-4" /> {label}
+    </a>
+  );
+}
+
 function PaymentDialog({
   target,
   onClose,
+  onClaimed,
   onAuthError,
 }: {
-  target: { id: string; title: string } | null;
+  target: { id: string; title: string; claimedAt: string | null } | null;
   onClose: () => void;
+  onClaimed: (id: string, claimedAt: string) => Promise<void>;
   onAuthError: () => void;
 }) {
   const [pay, setPay] = useState<PortalPayment | null>(null);
   const [error, setError] = useState("");
+  const [claiming, setClaiming] = useState(false);
+  const [claimedAt, setClaimedAt] = useState<string | null>(null);
+  async function claim() {
+    if (!target) return;
+    setClaiming(true);
+    try {
+      const at = target.id.startsWith("demo-") ? new Date().toISOString() : (await claimPayment(target.id)).claimedAt;
+      setClaimedAt(at);
+      await onClaimed(target.id, at);
+      toast.success("Bedankt! Riory kijkt de betaling na en zet de factuur daarna op betaald.");
+    } catch (err) {
+      if (err instanceof PortalAuthError || err instanceof PortalAccessError) return onAuthError();
+      toast.error(err instanceof Error ? err.message : "Melden mislukt.");
+    } finally {
+      setClaiming(false);
+    }
+  }
   useEffect(() => {
     setPay(null);
     setError("");
+    setClaimedAt(target?.claimedAt ?? null);
     if (!target) return;
     let cancelled = false;
     fetchPayment(target.id)
@@ -1429,30 +1527,44 @@ function PaymentDialog({
               {pay.bic && <CopyRow label="BIC" value={pay.bic} />}
               <CopyRow label="Mededeling" value={pay.reference} />
             </div>
-            <p className="text-xs text-gray-500">
-              Betaalde u al? Dan verschijnt de factuur binnen enkele dagen als betaald.
-            </p>
+            {claimedAt ? (
+              <p className="flex items-start gap-2 rounded bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
+                <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0" />
+                U meldde de betaling op {formatDate(claimedAt, { day: "numeric", month: "long" })}. Riory zet de factuur op
+                betaald zodra het bedrag binnen is.
+              </p>
+            ) : (
+              <div className="space-y-1.5">
+                <Button variant="outline" className="h-11 w-full gap-2" disabled={claiming} onClick={claim}>
+                  {claiming ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <BadgeCheck className="h-4 w-4" />}
+                  Ik heb betaald
+                </Button>
+                <p className="text-center text-xs text-gray-500">Al overgeschreven? Laat het ons weten, dan hoeft u niet te bellen.</p>
+              </div>
+            )}
           </>
         )}
+        {target && <WhatsAppLink text={`Hallo Riory, ik heb een vraag over ${target.title.toLowerCase()}.`} label="Vraag over deze factuur" />}
       </DialogContent>
     </Dialog>
   );
 }
 
-type PortalPage = "home" | "werkbonnen" | "facturen" | "offertes" | "afspraak" | "gegevens";
+type PortalPage = "home" | "werkbonnen" | "facturen" | "offertes" | "documenten" | "afspraak" | "gegevens";
 const PORTAL_BASE = "/klantportaal";
 const PAGE_PATH: Record<PortalPage, string> = {
   home: PORTAL_BASE,
   werkbonnen: `${PORTAL_BASE}/werkbonnen`,
   facturen: `${PORTAL_BASE}/facturen`,
   offertes: `${PORTAL_BASE}/offertes`,
+  documenten: `${PORTAL_BASE}/documenten`,
   afspraak: `${PORTAL_BASE}/afspraak`,
   gegevens: `${PORTAL_BASE}/gegevens`,
 };
 
 function pageFromPath(pathname: string): PortalPage {
   const seg = pathname.replace(/\/+$/, "").split("/")[2] ?? "";
-  return (["werkbonnen", "facturen", "offertes", "afspraak", "gegevens"] as const).find((p) => p === seg) ?? "home";
+  return (["werkbonnen", "facturen", "offertes", "documenten", "afspraak", "gegevens"] as const).find((p) => p === seg) ?? "home";
 }
 
 function FilterChips<T extends string>({
@@ -1690,7 +1802,18 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
   });
   const [photos, setPhotos] = useState<string[]>([]);
   const [photoBusy, setPhotoBusy] = useState(false);
-  const [payFor, setPayFor] = useState<{ id: string; title: string } | null>(null);
+  const [payFor, setPayFor] = useState<{ id: string; title: string; claimedAt: string | null } | null>(null);
+  async function paymentClaimed(id: string, at: string) {
+    if (id.startsWith("demo-")) {
+      const st = readDemoState();
+      writeDemoState({ ...st, paid: { ...st.paid, [id]: at } });
+      setDemoTick((t) => t + 1);
+    } else await onReload();
+  }
+  const [vaultPhotos, setVaultPhotos] = useState<PortalPhoto[] | null>(null);
+  const [vaultError, setVaultError] = useState("");
+  const [vaultQuery, setVaultQuery] = useState("");
+  const [photoView, setPhotoView] = useState<{ list: PortalPhoto[]; index: number; title: string } | null>(null);
   const hasLive = rawData.workOrders.some((w) => w.liveStatus);
   // On the day of a visit, refresh every minute so "onderweg" / "aan het werk" shows up by itself.
   useEffect(() => {
@@ -1698,6 +1821,23 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
     const t = window.setInterval(() => void onReload(), 60_000);
     return () => window.clearInterval(t);
   }, [hasLive, onReload]);
+  // Photo links are valid for one hour, so the vault is fetched again every time it is opened.
+  useEffect(() => {
+    if (page !== "documenten") return;
+    let cancelled = false;
+    setVaultError("");
+    loadVaultPhotos()
+      .then((p) => !cancelled && setVaultPhotos(p))
+      .catch((e) => {
+        if (e instanceof PortalAuthError || e instanceof PortalAccessError) return onLogout();
+        if (cancelled) return;
+        setVaultError(e instanceof Error ? e.message : "De foto's konden niet geladen worden.");
+        setVaultPhotos((prev) => prev ?? []);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [page, onLogout]);
   async function addPhotos(files: FileList | null) {
     if (!files?.length) return;
     setPhotoBusy(true);
@@ -1837,6 +1977,7 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
     { page: "werkbonnen", label: "Werkbonnen", icon: <ClipboardList className="h-4 w-4" />, badge: running.length || undefined },
     { page: "facturen", label: "Facturen", icon: <Receipt className="h-4 w-4" />, badge: openInvoices.length || undefined },
     { page: "offertes", label: "Offertes", icon: <FileSignature className="h-4 w-4" />, badge: toSign.length || undefined },
+    { page: "documenten", label: "Documentenkluis", icon: <FolderLock className="h-4 w-4" /> },
     { page: "afspraak", label: "Nieuwe afspraak", icon: <CalendarPlus className="h-4 w-4" /> },
     ...(data.customer ? [{ page: "gegevens" as const, label: "Mijn gegevens", icon: <UserRound className="h-4 w-4" /> }] : []),
   ];
@@ -1869,6 +2010,23 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
           {w.cancelRequested ? "Details" : "Afspraak"}
         </Button>
       )}
+      {!(w.stage === "gepland" && w.scheduledDate) && (
+        <a
+          href={whatsappUrl(
+            `Hallo Riory, ik heb een vraag over ${w.number ? `werkbon #${w.number}` : "mijn aanvraag"}${w.address ? ` (${w.address})` : ""}.`,
+          )}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Vraag over ${w.number ? `werkbon #${w.number}` : "deze aanvraag"} via WhatsApp`}
+          title="Vraag via WhatsApp"
+          className={cn(
+            "flex h-9 w-9 shrink-0 items-center justify-center rounded border border-[#25D366]/50 bg-[#25D366]/10 text-[#128C4B] hover:bg-[#25D366]/20",
+            w.hasPdf && "ml-auto",
+          )}
+        >
+          <MessageCircle className="h-4 w-4" />
+        </a>
+      )}
       {w.hasPdf && (
         <Button
           variant="outline"
@@ -1895,6 +2053,9 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
               {i.kind === "creditnota" ? "Creditnota" : "Factuur"} {i.number}
             </span>
             <Pill className={st.cls}>{st.label}</Pill>
+            {(i.state === "open" || i.state === "vervallen") && i.paymentClaimedAt && (
+              <Pill className="bg-amber-100 text-amber-900">Betaling gemeld</Pill>
+            )}
             {(i.state === "open" || i.state === "vervallen") && i.openAmount > 0 && i.openAmount < i.total - 0.005 && (
               <Pill className="bg-sky-100 text-sky-800">Deels betaald · nog {euro(i.openAmount)}</Pill>
             )}
@@ -1911,7 +2072,8 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
             <Button
               size="sm"
               className="h-9 gap-1.5 px-3 font-semibold"
-              onClick={() => setPayFor({ id: i.id, title: `Factuur ${i.number}` })}
+              variant={i.paymentClaimedAt ? "outline" : "default"}
+              onClick={() => setPayFor({ id: i.id, title: `Factuur ${i.number}`, claimedAt: i.paymentClaimedAt ?? null })}
               aria-label={`Factuur ${i.number} betalen`}
             >
               <QrCode className="h-4 w-4" />
@@ -2219,6 +2381,136 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
           </div>
         )}
       </Panel>
+    </>
+  );
+
+  const photosByWo = new Map<string, PortalPhoto[]>();
+  for (const ph of vaultPhotos ?? []) photosByWo.set(ph.workOrderId, [...(photosByWo.get(ph.workOrderId) ?? []), ph]);
+  const invoicesByWo = new Map<string, Invoice[]>();
+  for (const inv of data.invoices)
+    if (inv.workOrderId) invoicesByWo.set(inv.workOrderId, [...(invoicesByWo.get(inv.workOrderId) ?? []), inv]);
+  const vaultGroups = (() => {
+    const groups = new Map<string, WorkOrder[]>();
+    const rows = data.workOrders
+      .filter((w) => w.hasPdf || photosByWo.has(w.id) || invoicesByWo.has(w.id))
+      .filter((w) => matches(vaultQuery, w.address, w.number, w.description))
+      .sort((a, b) => (b.signedAt ?? b.scheduledDate ?? b.createdAt).localeCompare(a.signedAt ?? a.scheduledDate ?? a.createdAt));
+    for (const w of rows) groups.set(w.address || "Zonder adres", [...(groups.get(w.address || "Zonder adres") ?? []), w]);
+    return [...groups.entries()];
+  })();
+  const documentenPage = (
+    <>
+      <PageTitle
+        title="Documentenkluis"
+        sub="Werkbonnen, facturen en foto's per adres. Handig bij een verkoop van uw woning of voor de verzekering."
+      />
+      <div className="mb-4 sm:max-w-sm">
+        <SearchBox value={vaultQuery} onChange={setVaultQuery} placeholder="Zoek op adres of werkbonnummer" />
+      </div>
+      {vaultError && <p className="mb-4 rounded bg-red-50 px-3 py-2 text-sm text-red-700">{vaultError}</p>}
+      {vaultPhotos === null ? (
+        <Panel className="flex h-40 items-center justify-center">
+          <LoaderCircle className="h-6 w-6 animate-spin text-primary" />
+        </Panel>
+      ) : vaultGroups.length === 0 ? (
+        <Panel className="px-5 py-10 text-center text-sm text-gray-500">
+          {vaultQuery ? "Niets gevonden voor deze zoekopdracht." : "Na een afgewerkte interventie verschijnen hier de werkbon, factuur en foto's."}
+        </Panel>
+      ) : (
+        <div className="space-y-5">
+          {vaultGroups.map(([address, wos]) => (
+            <Panel key={address}>
+              <div className="flex items-center gap-2 border-b bg-gray-50 px-4 py-3 sm:px-5">
+                <MapPin className="h-4 w-4 shrink-0 text-primary" />
+                <h3 className="min-w-0 truncate font-semibold text-gray-900">{address}</h3>
+                <span className="ml-auto shrink-0 text-xs text-gray-500">
+                  {wos.length} {wos.length === 1 ? "interventie" : "interventies"}
+                </span>
+              </div>
+              <div className="divide-y">
+                {wos.map((w) => {
+                  const pics = photosByWo.get(w.id) ?? [];
+                  const invs = invoicesByWo.get(w.id) ?? [];
+                  const title = w.number ? `Werkbon #${w.number}` : "Aanvraag";
+                  return (
+                    <div key={w.id} className="space-y-3 px-4 py-4 sm:px-5">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-medium text-gray-900">
+                            {title} <span className="font-normal text-gray-500">· {formatDate(w.signedAt ?? w.scheduledDate ?? w.createdAt)}</span>
+                          </p>
+                          {w.description && <p className="line-clamp-2 text-sm text-gray-600">{w.description}</p>}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {w.hasPdf && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-9 gap-1.5"
+                            disabled={downloading === w.id}
+                            onClick={() => handleDownload("werkbon", w.id, `Werkbon ${werkbonNr(w.number)}`)}
+                          >
+                            {downloading === w.id ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <ClipboardList className="h-4 w-4" />}
+                            Werkbon
+                          </Button>
+                        )}
+                        {invs.map((inv) => (
+                          <Button
+                            key={inv.id}
+                            variant="outline"
+                            size="sm"
+                            className="h-9 gap-1.5"
+                            disabled={downloading === inv.id}
+                            onClick={() =>
+                              handleDownload("factuur", inv.id, `${inv.kind === "creditnota" ? "Creditnota" : "Factuur"} ${inv.number}`)
+                            }
+                          >
+                            {downloading === inv.id ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Receipt className="h-4 w-4" />}
+                            {inv.kind === "creditnota" ? "Creditnota" : "Factuur"} {inv.number}
+                          </Button>
+                        ))}
+                        <a
+                          href={whatsappUrl(`Hallo Riory, ik heb een vraag over ${title.toLowerCase()} (${address}).`)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`Vraag over ${title} via WhatsApp`}
+                          className="inline-flex h-9 items-center gap-1.5 rounded border border-[#25D366]/50 bg-[#25D366]/10 px-3 text-sm font-medium text-[#128C4B] hover:bg-[#25D366]/20"
+                        >
+                          <MessageCircle className="h-4 w-4" /> WhatsApp
+                        </a>
+                      </div>
+                      {pics.length > 0 && (
+                        <div>
+                          <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                            <Images className="h-3.5 w-3.5" /> {pics.length} {pics.length === 1 ? "foto" : "foto's"}
+                          </p>
+                          <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6 lg:grid-cols-8">
+                            {pics.map((ph, idx) => (
+                              <button
+                                key={ph.id}
+                                type="button"
+                                onClick={() => setPhotoView({ list: pics, index: idx, title })}
+                                className="aspect-square overflow-hidden rounded-sm border bg-gray-100 focus:outline-none focus:ring-2 focus:ring-primary"
+                                aria-label={`Foto ${idx + 1} van ${title} bekijken`}
+                              >
+                                <img src={ph.url} alt="" loading="lazy" className="h-full w-full object-cover" />
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </Panel>
+          ))}
+          <p className="text-center text-xs text-gray-500">
+            Facturen zonder werkbon vindt u bij <Link to={PAGE_PATH.facturen} className="font-medium text-primary hover:underline">Facturen</Link>.
+          </p>
+        </div>
+      )}
     </>
   );
 
@@ -2543,6 +2835,7 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
     werkbonnen: werkbonnenPage,
     facturen: facturenPage,
     offertes: offertesPage,
+    documenten: documentenPage,
     afspraak: afspraakPage,
     gegevens: gegevensPage,
   }[page];
@@ -2688,7 +2981,8 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
         onDone={quoteDone}
         onAuthError={onLogout}
       />
-      <PaymentDialog target={payFor} onClose={() => setPayFor(null)} onAuthError={onLogout} />
+      <PaymentDialog target={payFor} onClose={() => setPayFor(null)} onClaimed={paymentClaimed} onAuthError={onLogout} />
+      <PhotoViewer view={photoView} onChange={setPhotoView} />
       <AppointmentDialog
         wo={data.workOrders.find((w) => w.id === apptId) ?? null}
         readOnly={readOnly}
