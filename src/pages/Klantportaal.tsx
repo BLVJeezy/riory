@@ -42,7 +42,6 @@ import {
   Star,
   FolderLock,
   MessageCircle,
-  BadgeCheck,
   Images,
 } from "lucide-react";
 import logo from "@/assets/riory-logo-black.svg";
@@ -74,7 +73,6 @@ import {
   requestInvoiceCopy,
   reportProblem,
   fetchPayment,
-  claimPayment,
   loadVaultPhotos,
   whatsappUrl,
   type PortalPhoto,
@@ -1458,37 +1456,17 @@ function WhatsAppLink({ text, label = "Vraag via WhatsApp", className }: { text:
 function PaymentDialog({
   target,
   onClose,
-  onClaimed,
   onAuthError,
 }: {
-  target: { id: string; title: string; claimedAt: string | null } | null;
+  target: { id: string; title: string } | null;
   onClose: () => void;
-  onClaimed: (id: string, claimedAt: string) => Promise<void>;
   onAuthError: () => void;
 }) {
   const [pay, setPay] = useState<PortalPayment | null>(null);
   const [error, setError] = useState("");
-  const [claiming, setClaiming] = useState(false);
-  const [claimedAt, setClaimedAt] = useState<string | null>(null);
-  async function claim() {
-    if (!target) return;
-    setClaiming(true);
-    try {
-      const at = target.id.startsWith("demo-") ? new Date().toISOString() : (await claimPayment(target.id)).claimedAt;
-      setClaimedAt(at);
-      await onClaimed(target.id, at);
-      toast.success("Bedankt! Riory kijkt de betaling na en zet de factuur daarna op betaald.");
-    } catch (err) {
-      if (err instanceof PortalAuthError || err instanceof PortalAccessError) return onAuthError();
-      toast.error(err instanceof Error ? err.message : "Melden mislukt.");
-    } finally {
-      setClaiming(false);
-    }
-  }
   useEffect(() => {
     setPay(null);
     setError("");
-    setClaimedAt(target?.claimedAt ?? null);
     if (!target) return;
     let cancelled = false;
     fetchPayment(target.id)
@@ -1527,21 +1505,9 @@ function PaymentDialog({
               {pay.bic && <CopyRow label="BIC" value={pay.bic} />}
               <CopyRow label="Mededeling" value={pay.reference} />
             </div>
-            {claimedAt ? (
-              <p className="flex items-start gap-2 rounded bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
-                <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0" />
-                U meldde de betaling op {formatDate(claimedAt, { day: "numeric", month: "long" })}. Riory zet de factuur op
-                betaald zodra het bedrag binnen is.
-              </p>
-            ) : (
-              <div className="space-y-1.5">
-                <Button variant="outline" className="h-11 w-full gap-2" disabled={claiming} onClick={claim}>
-                  {claiming ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <BadgeCheck className="h-4 w-4" />}
-                  Ik heb betaald
-                </Button>
-                <p className="text-center text-xs text-gray-500">Al overgeschreven? Laat het ons weten, dan hoeft u niet te bellen.</p>
-              </div>
-            )}
+            <p className="text-xs text-gray-500">
+              Betaalde u al? Dan staat de factuur meestal binnen het uur na ontvangst als betaald.
+            </p>
           </>
         )}
         {target && <WhatsAppLink text={`Hallo Riory, ik heb een vraag over ${target.title.toLowerCase()}.`} label="Vraag over deze factuur" />}
@@ -1802,14 +1768,7 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
   });
   const [photos, setPhotos] = useState<string[]>([]);
   const [photoBusy, setPhotoBusy] = useState(false);
-  const [payFor, setPayFor] = useState<{ id: string; title: string; claimedAt: string | null } | null>(null);
-  async function paymentClaimed(id: string, at: string) {
-    if (id.startsWith("demo-")) {
-      const st = readDemoState();
-      writeDemoState({ ...st, paid: { ...st.paid, [id]: at } });
-      setDemoTick((t) => t + 1);
-    } else await onReload();
-  }
+  const [payFor, setPayFor] = useState<{ id: string; title: string } | null>(null);
   const [vaultPhotos, setVaultPhotos] = useState<PortalPhoto[] | null>(null);
   const [vaultError, setVaultError] = useState("");
   const [vaultQuery, setVaultQuery] = useState("");
@@ -2053,9 +2012,6 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
               {i.kind === "creditnota" ? "Creditnota" : "Factuur"} {i.number}
             </span>
             <Pill className={st.cls}>{st.label}</Pill>
-            {(i.state === "open" || i.state === "vervallen") && i.paymentClaimedAt && (
-              <Pill className="bg-amber-100 text-amber-900">Betaling gemeld</Pill>
-            )}
             {(i.state === "open" || i.state === "vervallen") && i.openAmount > 0 && i.openAmount < i.total - 0.005 && (
               <Pill className="bg-sky-100 text-sky-800">Deels betaald · nog {euro(i.openAmount)}</Pill>
             )}
@@ -2072,8 +2028,7 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
             <Button
               size="sm"
               className="h-9 gap-1.5 px-3 font-semibold"
-              variant={i.paymentClaimedAt ? "outline" : "default"}
-              onClick={() => setPayFor({ id: i.id, title: `Factuur ${i.number}`, claimedAt: i.paymentClaimedAt ?? null })}
+              onClick={() => setPayFor({ id: i.id, title: `Factuur ${i.number}` })}
               aria-label={`Factuur ${i.number} betalen`}
             >
               <QrCode className="h-4 w-4" />
@@ -2981,7 +2936,7 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
         onDone={quoteDone}
         onAuthError={onLogout}
       />
-      <PaymentDialog target={payFor} onClose={() => setPayFor(null)} onClaimed={paymentClaimed} onAuthError={onLogout} />
+      <PaymentDialog target={payFor} onClose={() => setPayFor(null)} onAuthError={onLogout} />
       <PhotoViewer view={photoView} onChange={setPhotoView} />
       <AppointmentDialog
         wo={data.workOrders.find((w) => w.id === apptId) ?? null}
