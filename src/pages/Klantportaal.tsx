@@ -43,7 +43,9 @@ import {
   FolderLock,
   MessageCircle,
   Images,
+  Send,
 } from "lucide-react";
+import { OptionCard, PriorityCard } from "@/components/appointment-cards";
 import logo from "@/assets/riory-logo-black.svg";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1768,6 +1770,7 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
   });
   const [photos, setPhotos] = useState<string[]>([]);
   const [step, setStep] = useState(0);
+  const [urgentPicked, setUrgentPicked] = useState<boolean | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [payFor, setPayFor] = useState<{ id: string; title: string } | null>(null);
   const [vaultPhotos, setVaultPhotos] = useState<PortalPhoto[] | null>(null);
@@ -1899,6 +1902,7 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
       setWorksitePostalCode("");
       setWorksiteCity("");
       setStep(0);
+      setUrgentPicked(null);
       await onReload();
       navigate(PAGE_PATH.werkbonnen);
     } catch (err) {
@@ -2474,15 +2478,19 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
   const regenputSize = regenput === "Andere maat" ? regenputOther.trim() : regenput;
   const dakgootTotal = ["v1", "v2", "v3"].reduce((sum, k) => sum + (parseFloat(dakgoot[k as "v1"]) || 0), 0);
   const serviceLabel = data.services.find((sv) => sv.key === service)?.label ?? "";
-  const STEP_TITLES = ["Wat moet er gebeuren?", "Vertel ons wat meer", "Wanneer past het u?", "Waar en hoe bereiken wij u?", "Controleer en verstuur"];
+  // Same steps as the appointment form on the homepage, minus customer type and contact details.
+  const STEP_LABELS = ["Dienst", "Voorwaarden", "Urgentie", "Omschrijving", "Moment", "Afronden"];
+  const LAST_STEP = STEP_LABELS.length - 1;
   const stepError = (s: number): string | null => {
-    if (s === 0 && !service) return "Kies wat er moet gebeuren.";
-    if (s === 1) {
-      if (description.trim().length < 5) return "Beschrijf kort wat er aan de hand is.";
+    if (s === 0 && !service) return "Kies een dienst.";
+    if (s === 1 && !termsAccepted) return "Ga akkoord met de algemene voorwaarden om verder te gaan.";
+    if (s === 2) {
       if (service === "regenput" && !regenputSize) return "Kies de grootte van uw regenput.";
       if (service === "dakgoot" && dakgootTotal === 0) return "Vul de meters dakgoot per verdieping in.";
+      if (urgentPicked === null) return "Kies of u voorrang nodig heeft.";
     }
-    if (s === 3 && worksiteDifferent && (!worksiteStreet.trim() || !worksiteCity.trim())) return "Vul straat en gemeente van het werkadres in.";
+    if (s === 3 && description.trim().length < 5) return "Geef een korte omschrijving van het probleem.";
+    if (s === 5 && worksiteDifferent && (!worksiteStreet.trim() || !worksiteCity.trim())) return "Vul straat en gemeente van het werkadres in.";
     return null;
   };
   const goStep = (s: number) => {
@@ -2494,392 +2502,350 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
     if (err) return toast.error(err);
     goStep(step + 1);
   };
-  const ChoiceCard = ({ active, onClick, children, className }: { active: boolean; onClick: () => void; children: React.ReactNode; className?: string }) => (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn(
-        "flex min-h-14 items-center gap-3 rounded border-2 px-4 py-3 text-left text-[15px] font-semibold transition-colors",
-        active ? "border-primary bg-primary/5 text-gray-900" : "border-gray-200 bg-white text-gray-800 hover:border-gray-300 hover:bg-gray-50",
-        className,
-      )}
-    >
-      <span className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2", active ? "border-primary bg-primary" : "border-gray-300")}>
-        {active && <span className="h-2 w-2 rounded-full bg-white" />}
-      </span>
-      <span className="min-w-0 flex-1">{children}</span>
-    </button>
+  const submitWizard = () => {
+    for (let s = 0; s <= LAST_STEP; s++) {
+      const err = stepError(s);
+      if (err) {
+        toast.error(err);
+        if (s !== step) goStep(s);
+        return;
+      }
+    }
+    void handleSubmit();
+  };
+  const StepHead = ({ icon, title, sub }: { icon?: React.ReactNode; title: string; sub?: string }) => (
+    <div className="mb-2 text-center">
+      {icon}
+      <h3 className="font-heading text-lg font-bold text-gray-900">{title}</h3>
+      {sub && <p className="mt-1 text-sm text-gray-500">{sub}</p>}
+    </div>
   );
-  const SwitchCard = ({ on, onToggle, icon, title, sub, tone }: { on: boolean; onToggle: () => void; icon: React.ReactNode; title: string; sub: string; tone: "red" | "dark" }) => (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      onClick={onToggle}
-      className={cn(
-        "flex w-full items-start gap-3 rounded border-2 bg-white p-3.5 text-left text-gray-900 transition-colors",
-        on ? (tone === "red" ? "border-red-600 shadow-md" : "border-[#1e2e34] shadow-md") : "border-gray-200 hover:bg-gray-50",
-      )}
-    >
-      <span className={cn("mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full", on ? (tone === "red" ? "bg-red-600 text-white" : "bg-[#1e2e34] text-white") : tone === "red" ? "bg-red-50 text-red-600" : "bg-gray-100 text-gray-700")}>
-        {icon}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center justify-between gap-2 font-semibold">
-          {title}
-          <span className={cn("relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors", on ? (tone === "red" ? "bg-red-600" : "bg-[#1e2e34]") : "bg-gray-300")} aria-hidden="true">
-            <span className={cn("absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all", on ? "left-[18px]" : "left-0.5")} />
-          </span>
-        </span>
-        <span className="mt-0.5 block text-xs text-gray-600">{sub}</span>
-      </span>
-    </button>
-  );
-  const urgentSwitch = (
-    <SwitchCard
-      on={urgent}
-      onToggle={() => setUrgent(!urgent)}
-      icon={<AlertTriangle className="h-5 w-5" />}
-      title="Dringend"
-      sub="Binnen 24u ter plaatse · toeslag van 50%"
-      tone="red"
-    />
-  );
+  const pickUrgent = (v: boolean) => {
+    setUrgent(v);
+    setUrgentPicked(v);
+  };
   const summaryRows: [string, string, number][] = [
-    ["Dienst", `${serviceLabel}${urgent ? " · dringend" : ""}`, 0],
-    ["Omschrijving", [service === "regenput" && regenputSize ? `Regenput ${regenputSize}` : "", service === "dakgoot" && dakgootTotal ? `${dakgootTotal} m dakgoot` : "", description.trim()].filter(Boolean).join(" · "), 1],
-    ["Foto's", photos.length ? `${photos.length} toegevoegd` : "Geen", 1],
+    ["Dienst", serviceLabel, 0],
+    ["Voorrang", urgent ? "Ja, dringend (binnen 24u, +50%)" : "Nee", 2],
+    ...(service === "regenput" && regenputSize ? [["Regenput", regenputSize, 2] as [string, string, number]] : []),
+    ...(service === "dakgoot" && dakgootTotal ? [["Dakgoot", `${dakgootTotal} m`, 2] as [string, string, number]] : []),
+    ["Omschrijving", description.trim() + (photos.length ? ` · ${photos.length} foto${photos.length > 1 ? "'s" : ""}` : ""), 3],
     [
-      "Wanneer",
+      "Moment",
       urgent
-        ? "Zo snel mogelijk (binnen 24u)"
+        ? "Zo snel mogelijk"
         : [prefDate ? format(prefDate, "EEEE d MMMM", { locale: nl }) : "", prefPart && prefPart !== "maakt niet uit" ? prefPart : ""].filter(Boolean).join(" · ") || "Geen voorkeur",
-      2,
+      4,
     ],
-    [
-      "Adres",
-      worksiteDifferent ? `${[worksiteStreet, worksiteHouseNumber].filter(Boolean).join(" ")}, ${[worksitePostalCode, worksiteCity].filter(Boolean).join(" ")}` : currentAddress || "Uw gekende adres",
-      3,
-    ],
-    ["Telefoon", contactPhone || "Niet ingevuld", 3],
   ];
+
+  const renderStep = () => {
+    switch (step) {
+      case 0:
+        return (
+          <div className="space-y-4">
+            <StepHead title="Kies een dienst" sub="Selecteer de gewenste dienst." />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {data.services.map((sv) => (
+                <OptionCard key={sv.key} selected={service === sv.key} onClick={() => setService(sv.key)} icon={<FileText className="h-4 w-4" />} label={sv.label} />
+              ))}
+            </div>
+          </div>
+        );
+      case 1:
+        return (
+          <div className="space-y-6">
+            <StepHead
+              icon={<FileText className="mx-auto mb-3 h-12 w-12 text-primary" />}
+              title="Algemene voorwaarden"
+              sub="Lees en accepteer onze algemene voorwaarden om verder te gaan."
+            />
+            <label className="flex cursor-pointer items-start gap-3 rounded-lg border p-4 transition-colors hover:bg-gray-50">
+              <Checkbox className="mt-0.5 h-5 w-5" checked={termsAccepted} onCheckedChange={(v) => setTermsAccepted(v === true)} />
+              <span className="text-sm text-gray-900">Ik ga akkoord met de algemene voorwaarden en de toeslagen van Riory.</span>
+            </label>
+            <TermsButton className="h-11" />
+            <div className="rounded-lg bg-gray-50 p-3.5 text-xs leading-relaxed text-gray-600">
+              <p className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-gray-900">
+                <Info className="h-4 w-4 text-primary" /> Goed om te weten
+              </p>
+              Prijzen gelden op weekdagen tussen 8u en 16u. Met voorrang rekenen wij een urgentietoeslag van 50%. 's Avonds geldt +50%,
+              's nachts, in het weekend en op feestdagen +100%.
+            </div>
+          </div>
+        );
+      case 2:
+        return (
+          <div className="space-y-6">
+            {service === "regenput" && (
+              <div className="space-y-4">
+                <StepHead title="Hoe groot is uw regenput?" sub="Dit helpt ons een correcte prijs te berekenen." />
+                <div className="mx-auto grid max-w-lg grid-cols-2 gap-3 sm:grid-cols-3">
+                  {["Tot 5.000 L", "7.500 L", "10.000 L", "15.000 L", "20.000 L", "Ik weet het niet", "Andere maat"].map((opt) => (
+                    <OptionCard key={opt} selected={regenput === opt} onClick={() => setRegenput(opt)} icon={<CheckCircle2 className="h-4 w-4" />} label={opt} />
+                  ))}
+                </div>
+                {regenput === "Andere maat" && (
+                  <Input className="mx-auto h-12 max-w-lg" placeholder="Vul de maat in (bv. 25.000 L)" value={regenputOther} onChange={(e) => setRegenputOther(e.target.value)} />
+                )}
+              </div>
+            )}
+            {service === "dakgoot" && (
+              <div className="space-y-4">
+                <StepHead title="Geschatte meters per verdieping" sub="Geldig tot 3 verdiepen of 10 meter hoogte. Minimum 10 m te reinigen." />
+                <div className="mx-auto grid max-w-sm gap-3">
+                  {(
+                    [
+                      ["v1", "1 verdiep"],
+                      ["v2", "2 verdiepen"],
+                      ["v3", "3 verdiepen"],
+                    ] as const
+                  ).map(([k, label]) => (
+                    <div key={k} className="flex items-center gap-3">
+                      <label htmlFor={`dg-${k}`} className="w-28 text-sm font-medium text-gray-900">
+                        {label}
+                      </label>
+                      <Input
+                        id={`dg-${k}`}
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        placeholder="meter"
+                        className="h-11 w-28"
+                        value={dakgoot[k]}
+                        onChange={(e) => setDakgoot((d) => ({ ...d, [k]: e.target.value }))}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div className="space-y-4">
+              <StepHead
+                icon={service === "regenput" || service === "dakgoot" ? undefined : <AlertTriangle className="mx-auto mb-3 h-12 w-12 text-red-600" />}
+                title="Voorrang nodig?"
+                sub="Kies prioritaire behandeling als u binnen 24 uur geholpen moet worden."
+              />
+              <div className="mx-auto grid max-w-md grid-cols-1 gap-3 sm:grid-cols-2">
+                <PriorityCard
+                  selected={urgentPicked === true}
+                  onClick={() => pickUrgent(true)}
+                  badge="Voorrang"
+                  label="Ja, dringend"
+                  description="Binnen 24u ter plaatse · +50%"
+                />
+                <OptionCard
+                  selected={urgentPicked === false}
+                  onClick={() => pickUrgent(false)}
+                  icon={<CheckCircle2 className="h-4 w-4" />}
+                  label="Nee"
+                  description="Gewone planning"
+                />
+              </div>
+              {urgentPicked === true && (
+                <div className="mx-auto max-w-md rounded-lg border border-primary/40 bg-primary/5 p-4 text-sm">
+                  <p className="flex items-center gap-2 font-heading font-bold text-gray-900">
+                    <AlertTriangle className="h-4 w-4 text-primary" /> Prioritaire behandeling
+                  </p>
+                  <ul className="mt-2 space-y-1 text-gray-600">
+                    <li className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" />Uw aanvraag gaat vóór alle gewone aanvragen.</li>
+                    <li className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" />Wij zijn binnen 24 uur bij u ter plaatse.</li>
+                    <li className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" />Hiervoor rekenen wij een urgentietoeslag van 50%.</li>
+                  </ul>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      case 3:
+        return (
+          <div className="space-y-5">
+            <StepHead title="Omschrijving" sub="Geef een korte omschrijving van het probleem." />
+            <Textarea
+              id="pa-desc"
+              rows={5}
+              placeholder="Bv. water loopt niet weg in de keuken…"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+            <div className="space-y-2">
+              <p className="flex items-center gap-2 text-sm font-semibold text-gray-900">
+                <Camera className="h-4 w-4 text-primary" /> Foto's <span className="font-normal text-gray-500">(optioneel, max. 4)</span>
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {photos.map((src, idx) => (
+                  <div key={idx} className="relative h-20 w-20 overflow-hidden rounded-lg border">
+                    <img src={src} alt={`Foto ${idx + 1}`} className="h-full w-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => setPhotos((cur) => cur.filter((_, k) => k !== idx))}
+                      aria-label={`Foto ${idx + 1} verwijderen`}
+                      className="absolute right-0.5 top-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+                {photos.length < 4 && (
+                  <label className="flex h-20 w-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-gray-300 text-xs font-medium text-gray-600 hover:bg-gray-50">
+                    {photoBusy ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <ImagePlus className="h-5 w-5" />}
+                    Toevoegen
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      className="sr-only"
+                      disabled={photoBusy}
+                      onChange={(e) => {
+                        void addPhotos(e.target.files);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      case 4:
+        return urgent ? (
+          <div className="space-y-4">
+            <StepHead
+              icon={<AlertTriangle className="mx-auto mb-3 h-12 w-12 text-red-600" />}
+              title="Wij komen zo snel mogelijk"
+              sub="U koos voor voorrang: u hoeft geen dag te kiezen. Riory belt u om het uur af te spreken."
+            />
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <StepHead title="Wanneer past het u?" sub="Een voorkeur is genoeg. Riory bevestigt het exacte uur." />
+            <div className="grid gap-4 sm:grid-cols-[auto_1fr] sm:items-start">
+              <Calendar
+                mode="single"
+                locale={nl}
+                weekStartsOn={1}
+                selected={prefDate}
+                onSelect={setPrefDate}
+                disabled={[{ before: new Date() }, { dayOfWeek: [0] }]}
+                className="mx-auto rounded-lg border p-2"
+              />
+              <div className="space-y-2">
+                <p className="text-sm font-semibold text-gray-900">{prefDate ? format(prefDate, "EEEE d MMMM", { locale: nl }) : "Nog geen dag gekozen"}</p>
+                <div className="grid grid-cols-1 gap-2">
+                  {(
+                    [
+                      ["voormiddag", "Voormiddag", <Sunrise key="a" className="h-4 w-4" />],
+                      ["namiddag", "Namiddag", <Sunset key="b" className="h-4 w-4" />],
+                      ["maakt niet uit", "Maakt niet uit", <Clock key="c" className="h-4 w-4" />],
+                    ] as const
+                  ).map(([key, label, icon]) => (
+                    <OptionCard key={key} selected={prefPart === key} onClick={() => setPrefPart(prefPart === key ? "" : key)} icon={icon} label={label} />
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      default:
+        return (
+          <div className="space-y-5">
+            <StepHead title="Afronden" sub="Controleer uw aanvraag. Uw gegevens kennen wij al." />
+            <dl className="divide-y rounded-lg border">
+              {summaryRows.map(([label, value, s]) => (
+                <div key={label} className="flex items-start gap-3 px-3.5 py-3">
+                  <dt className="w-24 shrink-0 text-sm text-gray-500">{label}</dt>
+                  <dd className="min-w-0 flex-1 text-sm font-medium text-gray-900 [overflow-wrap:anywhere]">{value}</dd>
+                  <button type="button" onClick={() => goStep(s)} className="shrink-0 text-sm font-medium text-primary hover:underline">
+                    Wijzig
+                  </button>
+                </div>
+              ))}
+            </dl>
+            <div className="space-y-3">
+              <p className="text-sm font-semibold text-gray-900">Werkadres</p>
+              {addressOptions.length > 1 && !worksiteDifferent ? (
+                <div className="grid gap-2">
+                  {addressOptions.map((o) => (
+                    <OptionCard key={o.id} selected={customerId === o.id} onClick={() => setCustomerId(o.id)} icon={<MapPin className="h-4 w-4" />} label={o.label} />
+                  ))}
+                </div>
+              ) : !worksiteDifferent && addressOptions[0] ? (
+                <OptionCard selected onClick={() => undefined} icon={<MapPin className="h-4 w-4" />} label={addressOptions[0].label} />
+              ) : null}
+              <OptionCard
+                selected={worksiteDifferent}
+                onClick={() => setWorksiteDifferent(!worksiteDifferent)}
+                icon={<MapPin className="h-4 w-4" />}
+                label="Ander werkadres"
+                description="De werken zijn op een ander adres."
+              />
+              {worksiteDifferent && (
+                <div className="grid grid-cols-[1fr_80px] gap-2">
+                  <Input className="h-11" placeholder="Straat" value={worksiteStreet} onChange={(e) => setWorksiteStreet(e.target.value)} />
+                  <Input className="h-11" placeholder="Nr." value={worksiteHouseNumber} onChange={(e) => setWorksiteHouseNumber(e.target.value)} />
+                  <Input className="h-11" placeholder="Gemeente" value={worksiteCity} onChange={(e) => setWorksiteCity(e.target.value)} />
+                  <Input className="h-11" placeholder="Postcode" inputMode="numeric" value={worksitePostalCode} onChange={(e) => setWorksitePostalCode(e.target.value)} />
+                </div>
+              )}
+            </div>
+          </div>
+        );
+    }
+  };
 
   const afspraakPage = (
     <>
-      <PageTitle title="Nieuwe afspraak" sub="In een paar korte stappen. Riory bevestigt daarna het exacte moment." />
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-        <Panel id="afspraak-wizard" className="scroll-mt-20 overflow-hidden">
-          <div className="border-b bg-gray-50 px-4 py-3 sm:px-6">
-            <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-gray-500">
-              <span>
-                Stap {step + 1} van {STEP_TITLES.length}
-              </span>
-              {step > 0 && serviceLabel && <span className="truncate pl-3 normal-case tracking-normal text-gray-600">{serviceLabel}</span>}
-            </div>
-            <div className="mt-2 grid grid-cols-5 gap-1" aria-hidden="true">
-              {STEP_TITLES.map((_, k) => (
-                <span key={k} className={cn("h-1.5 rounded-sm", k <= step ? "bg-primary" : "bg-gray-200")} />
-              ))}
+      <PageTitle title="Nieuwe afspraak" sub="Stap voor stap, net als op riory.be. Uw contactgegevens hoeft u niet meer in te vullen." />
+      <div id="afspraak-wizard" className="mx-auto max-w-3xl scroll-mt-20 rounded-2xl border-4 border-primary bg-white p-4 shadow-[0_0_40px_hsl(var(--primary)/0.30)] ring-4 ring-primary/15 sm:p-8">
+        <div className="mb-6 sm:mb-8">
+          <div className="sm:hidden">
+            <p className="mb-2 font-heading text-xs font-semibold uppercase tracking-wider text-primary">
+              Stap {step + 1}/{STEP_LABELS.length}: {STEP_LABELS[step]}
+            </p>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-gray-100">
+              <div className="h-full rounded-full bg-primary transition-all duration-300" style={{ width: `${((step + 1) / STEP_LABELS.length) * 100}%` }} />
             </div>
           </div>
-
-          <div className="space-y-4 px-4 py-5 sm:px-6 sm:py-6">
-            <h2 className="text-xl font-bold text-gray-900 sm:text-2xl">{STEP_TITLES[step]}</h2>
-
-            {step === 0 && (
-              <>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {data.services.map((sv) => (
-                    <ChoiceCard
-                      key={sv.key}
-                      active={service === sv.key}
-                      onClick={() => {
-                        setService(sv.key);
-                        window.setTimeout(() => goStep(1), 180);
-                      }}
-                    >
-                      {sv.label}
-                    </ChoiceCard>
-                  ))}
-                </div>
-                {urgentSwitch}
-              </>
-            )}
-
-            {step === 1 && (
-              <>
-                {service === "regenput" && (
-                  <div className="space-y-2">
-                    <p className="font-semibold text-gray-900">Hoe groot is uw regenput?</p>
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                      {["Tot 5.000 L", "7.500 L", "10.000 L", "15.000 L", "20.000 L", "Ik weet het niet", "Andere maat"].map((opt) => (
-                        <button
-                          key={opt}
-                          type="button"
-                          aria-pressed={regenput === opt}
-                          onClick={() => setRegenput(opt)}
-                          className={cn(
-                            "min-h-11 rounded border-2 px-2 py-2 text-sm font-medium",
-                            regenput === opt ? "border-primary bg-primary text-white" : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50",
-                          )}
-                        >
-                          {opt}
-                        </button>
-                      ))}
-                    </div>
-                    {regenput === "Andere maat" && (
-                      <Input className="h-11" placeholder="Vul de maat in (bv. 25.000 L)" value={regenputOther} onChange={(e) => setRegenputOther(e.target.value)} />
+          <div className="hidden items-center justify-between sm:flex">
+            {STEP_LABELS.map((label, i) => (
+              <div key={label} className="flex flex-1 items-center last:flex-none">
+                <div className="flex flex-col items-center">
+                  <div
+                    className={cn(
+                      "flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold transition-all",
+                      i < step ? "bg-primary text-white" : i === step ? "bg-primary text-white ring-4 ring-primary/20" : "bg-gray-100 text-gray-500",
                     )}
+                  >
+                    {i < step ? <CheckCircle2 className="h-4 w-4" /> : i + 1}
                   </div>
-                )}
-                {service === "dakgoot" && (
-                  <div className="space-y-2">
-                    <p className="font-semibold text-gray-900">Hoeveel meter dakgoot per verdieping?</p>
-                    <p className="text-xs text-gray-500">Een schatting is genoeg. Tot 3 verdiepen of 10 meter hoogte, minimum 10 m.</p>
-                    <div className="grid grid-cols-3 gap-2">
-                      {(
-                        [
-                          ["v1", "1 verdiep"],
-                          ["v2", "2 verdiepen"],
-                          ["v3", "3 verdiepen"],
-                        ] as const
-                      ).map(([k, label]) => (
-                        <div key={k} className="space-y-1">
-                          <label htmlFor={`dg-${k}`} className="block text-xs font-medium text-gray-700">
-                            {label}
-                          </label>
-                          <Input
-                            id={`dg-${k}`}
-                            type="number"
-                            inputMode="decimal"
-                            min={0}
-                            placeholder="meter"
-                            className="h-11"
-                            value={dakgoot[k]}
-                            onChange={(e) => setDakgoot((d) => ({ ...d, [k]: e.target.value }))}
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                <div className="space-y-1.5">
-                  <Label htmlFor="pa-desc" className="font-semibold text-gray-900">
-                    Wat is er aan de hand?
-                  </Label>
-                  <Textarea
-                    id="pa-desc"
-                    rows={4}
-                    placeholder="Bv. water loopt niet weg in de keuken…"
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                  />
+                  <span className={cn("mt-1 whitespace-nowrap font-heading text-[10px] font-semibold uppercase tracking-wider", i <= step ? "text-primary" : "text-gray-400")}>
+                    {label}
+                  </span>
                 </div>
-                <div className="space-y-2">
-                  <p className="flex items-center gap-2 font-semibold text-gray-900">
-                    <Camera className="h-4 w-4 text-primary" /> Foto's <span className="font-normal text-gray-500">(mag, hoeft niet)</span>
-                  </p>
-                  <p className="text-xs text-gray-500">Zo nemen we meteen het juiste materiaal mee. Max. 4.</p>
-                  <div className="flex flex-wrap gap-2">
-                    {photos.map((src, idx) => (
-                      <div key={idx} className="relative h-20 w-20 overflow-hidden rounded border">
-                        <img src={src} alt={`Foto ${idx + 1}`} className="h-full w-full object-cover" />
-                        <button
-                          type="button"
-                          onClick={() => setPhotos((cur) => cur.filter((_, k) => k !== idx))}
-                          aria-label={`Foto ${idx + 1} verwijderen`}
-                          className="absolute right-0.5 top-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    ))}
-                    {photos.length < 4 && (
-                      <label className="flex h-20 w-20 cursor-pointer flex-col items-center justify-center gap-1 rounded border-2 border-dashed border-gray-300 text-xs font-medium text-gray-600 hover:bg-gray-50">
-                        {photoBusy ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <ImagePlus className="h-5 w-5" />}
-                        Toevoegen
-                        <input
-                          type="file"
-                          accept="image/*"
-                          multiple
-                          className="sr-only"
-                          disabled={photoBusy}
-                          onChange={(e) => {
-                            void addPhotos(e.target.files);
-                            e.target.value = "";
-                          }}
-                        />
-                      </label>
-                    )}
-                  </div>
-                </div>
-              </>
-            )}
-
-            {step === 2 &&
-              (urgent ? (
-                <div className="rounded border-2 border-red-600 p-4 text-sm text-gray-700">
-                  <p className="flex items-center gap-2 font-bold text-gray-900">
-                    <AlertTriangle className="h-4 w-4 text-red-600" /> Dringend: u hoeft geen dag te kiezen
-                  </p>
-                  <ul className="mt-2 space-y-1">
-                    <li className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />Uw aanvraag gaat vóór alle gewone aanvragen.</li>
-                    <li className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />Wij zijn binnen 24 uur bij u ter plaatse.</li>
-                    <li className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />Hiervoor rekenen wij een urgentietoeslag van 50%.</li>
-                  </ul>
-                  <button type="button" onClick={() => setUrgent(false)} className="mt-3 text-sm font-medium text-gray-600 underline">
-                    Toch niet dringend
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <p className="-mt-2 text-sm text-gray-500">Kies een dag en een dagdeel. Dit is een voorkeur; mag ook leeg blijven.</p>
-                  <div className="grid gap-4 sm:grid-cols-[auto_1fr] sm:items-start">
-                    <Calendar
-                      mode="single"
-                      locale={nl}
-                      weekStartsOn={1}
-                      selected={prefDate}
-                      onSelect={setPrefDate}
-                      disabled={[{ before: new Date() }, { dayOfWeek: [0] }]}
-                      className="mx-auto rounded border p-2"
-                    />
-                    <div className="space-y-2">
-                      <p className="text-sm font-semibold text-gray-900">
-                        {prefDate ? format(prefDate, "EEEE d MMMM", { locale: nl }) : "Nog geen dag gekozen"}
-                      </p>
-                      <div className="grid grid-cols-3 gap-2 sm:grid-cols-1">
-                        {(
-                          [
-                            ["voormiddag", "Voormiddag", <Sunrise key="a" className="h-4 w-4" />],
-                            ["namiddag", "Namiddag", <Sunset key="b" className="h-4 w-4" />],
-                            ["maakt niet uit", "Maakt niet uit", <Clock key="c" className="h-4 w-4" />],
-                          ] as const
-                        ).map(([key, label, icon]) => (
-                          <button
-                            key={key}
-                            type="button"
-                            aria-pressed={prefPart === key}
-                            onClick={() => setPrefPart(prefPart === key ? "" : key)}
-                            className={cn(
-                              "flex min-h-12 flex-col items-center justify-center gap-1 rounded border-2 px-2 py-2 text-xs font-semibold sm:flex-row sm:justify-start sm:text-sm",
-                              prefPart === key ? "border-primary bg-primary text-white" : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50",
-                            )}
-                          >
-                            {icon}
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                  {urgentSwitch}
-                </>
-              ))}
-
-            {step === 3 && (
-              <>
-                {!worksiteDifferent &&
-                  (addressOptions.length > 1 ? (
-                    <div className="space-y-2">
-                      <p className="font-semibold text-gray-900">Op welk adres?</p>
-                      {addressOptions.map((o) => (
-                        <ChoiceCard key={o.id} active={customerId === o.id} onClick={() => setCustomerId(o.id)} className="font-medium">
-                          <span className="flex items-center gap-2">
-                            <MapPin className="h-4 w-4 shrink-0 text-primary" /> {o.label}
-                          </span>
-                        </ChoiceCard>
-                      ))}
-                    </div>
-                  ) : addressOptions[0] ? (
-                    <p className="flex items-center gap-2 rounded border bg-gray-50 px-3.5 py-3 text-sm font-medium text-gray-900">
-                      <MapPin className="h-4 w-4 shrink-0 text-primary" />
-                      <span className="truncate">{addressOptions[0].label}</span>
-                    </p>
-                  ) : null)}
-                <SwitchCard
-                  on={worksiteDifferent}
-                  onToggle={() => setWorksiteDifferent(!worksiteDifferent)}
-                  icon={<MapPin className="h-5 w-5" />}
-                  title="Ander werkadres"
-                  sub={currentAddress ? `Niet op ${currentAddress}` : "De werken zijn niet op uw gekende adres."}
-                  tone="dark"
-                />
-                {worksiteDifferent && (
-                  <div className="grid grid-cols-[1fr_80px] gap-2">
-                    <Input className="h-11" placeholder="Straat" value={worksiteStreet} onChange={(e) => setWorksiteStreet(e.target.value)} />
-                    <Input className="h-11" placeholder="Nr." value={worksiteHouseNumber} onChange={(e) => setWorksiteHouseNumber(e.target.value)} />
-                    <Input className="h-11" placeholder="Gemeente" value={worksiteCity} onChange={(e) => setWorksiteCity(e.target.value)} />
-                    <Input className="h-11" placeholder="Postcode" inputMode="numeric" value={worksitePostalCode} onChange={(e) => setWorksitePostalCode(e.target.value)} />
-                  </div>
-                )}
-                <div className="space-y-1.5">
-                  <Label htmlFor="pa-phone" className="font-semibold text-gray-900">
-                    Op welk nummer bellen wij u?
-                  </Label>
-                  <Input id="pa-phone" className="h-11" type="tel" inputMode="tel" value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} />
-                </div>
-              </>
-            )}
-
-            {step === 4 && (
-              <>
-                <dl className="divide-y rounded border">
-                  {summaryRows.map(([label, value, s]) => (
-                    <div key={label} className="flex items-start gap-3 px-3.5 py-3">
-                      <dt className="w-24 shrink-0 text-sm text-gray-500">{label}</dt>
-                      <dd className="min-w-0 flex-1 text-sm font-medium text-gray-900 [overflow-wrap:anywhere]">{value}</dd>
-                      <button type="button" onClick={() => goStep(s)} className="shrink-0 text-sm font-medium text-primary hover:underline">
-                        Wijzig
-                      </button>
-                    </div>
-                  ))}
-                </dl>
-                <div className="rounded bg-gray-50 p-3.5 text-xs leading-relaxed text-gray-700">
-                  <p className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-gray-900">
-                    <Info className="h-4 w-4 text-primary" /> Goed om te weten
-                  </p>
-                  Prijzen gelden op weekdagen tussen 8u en 16u. Met voorrang (dringend) rekenen wij een urgentietoeslag van 50%.
-                  's avonds geldt +50%, 's nachts, in het weekend en op feestdagen +100%. Alle tarieven en toeslagen staan in de algemene voorwaarden.
-                </div>
-                <div className="space-y-2">
-                  <TermsButton />
-                  <label className="flex items-start gap-2 text-sm text-gray-900">
-                    <Checkbox className="mt-0.5" checked={termsAccepted} onCheckedChange={(v) => setTermsAccepted(v === true)} />
-                    Ik ga akkoord met de algemene voorwaarden en de toeslagen van Riory.
-                  </label>
-                </div>
-              </>
-            )}
+                {i < STEP_LABELS.length - 1 && <div className={cn("mx-1 mb-4 h-0.5 flex-1", i < step ? "bg-primary" : "bg-gray-200")} />}
+              </div>
+            ))}
           </div>
+        </div>
 
-          <div className="sticky bottom-0 flex gap-2 border-t bg-white/95 px-4 py-3 backdrop-blur sm:px-6">
-            {step > 0 && (
-              <Button type="button" variant="outline" className="h-12 gap-1.5 px-4" onClick={() => goStep(step - 1)}>
-                <ArrowLeft className="h-4 w-4" /> Terug
-              </Button>
-            )}
-            {step < STEP_TITLES.length - 1 ? (
-              <Button type="button" className="h-12 flex-1 gap-1.5 text-base font-semibold" onClick={nextStep}>
-                Volgende <ChevronRight className="h-4 w-4" />
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                className="h-12 flex-1 gap-2 bg-[#1e2e34] text-base font-semibold text-white hover:bg-[#1e2e34]/90"
-                disabled={submitting || readOnly || !termsAccepted}
-                onClick={() => void handleSubmit()}
-              >
-                {submitting && <LoaderCircle className="h-4 w-4 animate-spin" />}
-                Aanvraag versturen
-              </Button>
-            )}
-          </div>
-        </Panel>
-        <aside className="hidden space-y-4 lg:block">
-          <UrgentCard />
-        </aside>
+        <div className="min-h-[280px]">{renderStep()}</div>
+
+        <div className="mt-6 flex justify-between gap-3 border-t pt-4 sm:mt-8 sm:pt-6">
+          <Button type="button" variant="outline" className="h-11 shrink-0 gap-1.5 px-3" disabled={step === 0} onClick={() => goStep(step - 1)}>
+            <ArrowLeft className="h-4 w-4" /> Vorige
+          </Button>
+          {step < LAST_STEP ? (
+            <Button type="button" variant="cta" className="h-11 gap-1.5" onClick={nextStep}>
+              Volgende stap <ChevronRight className="h-4 w-4" />
+            </Button>
+          ) : (
+            <Button type="button" variant="cta" className="h-11 min-w-0 gap-2 px-4" disabled={submitting || readOnly} onClick={submitWizard}>
+              {submitting ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+              <span className="sm:hidden">Versturen</span>
+              <span className="hidden sm:inline">Aanvraag versturen</span>
+            </Button>
+          )}
+        </div>
       </div>
     </>
   );
