@@ -80,6 +80,8 @@ export type PortalOverview = {
   services: { key: string; label: string }[];
   customer: PortalCustomer | null;
   customers: PortalCustomer[];
+  /** Open werven/projects of the customer, to pick as work address. Older API versions leave it out. */
+  projects?: PortalProject[];
   workOrders: {
     id: string;
     number: number | null;
@@ -135,6 +137,14 @@ export type PortalOverview = {
   maintenanceDue?: { service: string; label: string; lastDate: string; dueDate: string }[];
 };
 
+export type PortalProject = {
+  id: string;
+  customerId: string;
+  name: string;
+  reference: string | null;
+  address: string | null;
+};
+
 export type PortalAppointmentInput = {
   description: string;
   preferredWindow?: string;
@@ -146,6 +156,7 @@ export type PortalAppointmentInput = {
   worksitePostalCode?: string;
   worksiteCity?: string;
   projectName?: string;
+  projectId?: string;
   customerId?: string;
   service?: string;
   /** Up to 4 JPEG data URLs, compressed in the browser. */

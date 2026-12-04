@@ -44,6 +44,7 @@ import {
   MessageCircle,
   Images,
   Send,
+  Building2,
 } from "lucide-react";
 import { OptionCard, PriorityCard } from "@/components/appointment-cards";
 import logo from "@/assets/riory-logo-black.svg";
@@ -1759,6 +1760,8 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
   const [customerId, setCustomerId] = useState(data.customer?.id ?? "");
   const [urgent, setUrgent] = useState(false);
   const [worksiteDifferent, setWorksiteDifferent] = useState(false);
+  const [projectId, setProjectId] = useState("");
+  const [woProject, setWoProject] = useState("");
   const [worksiteStreet, setWorksiteStreet] = useState("");
   const [worksiteHouseNumber, setWorksiteHouseNumber] = useState("");
   const [worksitePostalCode, setWorksitePostalCode] = useState("");
@@ -1876,6 +1879,7 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
             .join(" · ") || undefined,
         contactPhone: contactPhone || undefined,
         customerId: customerId || undefined,
+        projectId: projectId && !worksiteDifferent ? projectId : undefined,
         service: service || undefined,
         photos: photos.length ? photos : undefined,
         urgent,
@@ -1901,6 +1905,7 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
       setWorksiteHouseNumber("");
       setWorksitePostalCode("");
       setWorksiteCity("");
+      setProjectId("");
       setStep(0);
       setUrgentPicked(null);
       await onReload();
@@ -1959,6 +1964,11 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
             <Pill className={LIVE_STYLE[w.liveStatus].pill}>{LIVE_STYLE[w.liveStatus].short}</Pill>
           )}
         </div>
+        {w.projectName && (
+          <p className="flex items-center gap-1 text-xs font-semibold text-gray-700">
+            <MapPin className="h-3.5 w-3.5 text-primary" /> Werf: {w.projectName}
+          </p>
+        )}
         {w.description && <p className="line-clamp-2 text-sm text-gray-600">{w.description}</p>}
         <p className="text-xs text-gray-500">
           {w.stage === "afgewerkt"
@@ -2237,9 +2247,13 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
   );
 
   const stageCount = (s: PortalStage) => data.workOrders.filter((w) => w.stage === s).length;
+  const woProjects = [...new Set(data.workOrders.map((w) => w.projectName?.trim()).filter((n): n is string => !!n))].sort((a, b) =>
+    a.localeCompare(b, "nl"),
+  );
   const filteredWorkOrders = data.workOrders.filter(
     (w) =>
       (woFilter === "alle" || w.stage === woFilter) &&
+      (!woProject || w.projectName?.trim() === woProject) &&
       matches(woQuery, w.number, w.description, w.address, w.projectName),
   );
   const werkbonnenPage = (
@@ -2268,8 +2282,28 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
             })),
           ]}
         />
-        <SearchBox value={woQuery} onChange={setWoQuery} placeholder="Zoek op nummer of adres" />
+        <SearchBox value={woQuery} onChange={setWoQuery} placeholder="Zoek op nummer, adres of werf" />
       </div>
+      {woProjects.length > 0 && (
+        <div className="mb-4 flex items-center gap-2">
+          <label htmlFor="wo-werf" className="flex shrink-0 items-center gap-1.5 text-sm font-medium text-gray-700">
+            <MapPin className="h-4 w-4 text-primary" /> Werf
+          </label>
+          <select
+            id="wo-werf"
+            value={woProject}
+            onChange={(e) => setWoProject(e.target.value)}
+            className="h-10 min-w-0 flex-1 rounded border border-gray-300 bg-white px-3 text-sm text-gray-900 sm:max-w-sm"
+          >
+            <option value="">Alle werven</option>
+            {woProjects.map((n) => (
+              <option key={n} value={n}>
+                {n} ({data.workOrders.filter((w) => w.projectName?.trim() === n).length})
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       <Panel>
         {filteredWorkOrders.length ? (
           <div className="divide-y">{filteredWorkOrders.map((w) => <WorkOrderRow key={w.id} w={w} />)}</div>
@@ -2491,6 +2525,8 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
     }
     if (s === 3 && description.trim().length < 5) return "Geef een korte omschrijving van het probleem.";
     if (s === 5 && worksiteDifferent && (!worksiteStreet.trim() || !worksiteCity.trim())) return "Vul straat en gemeente van het werkadres in.";
+    if (s === 5 && (data.projects?.length ?? 0) > 0 && !worksiteDifferent && !projectId && !customerId && addressOptions.length > 1)
+      return "Kies bij welke werf of op welk adres de werken zijn.";
     return null;
   };
   const goStep = (s: number) => {
@@ -2524,6 +2560,7 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
     setUrgent(v);
     setUrgentPicked(v);
   };
+  const projects = data.projects ?? [];
   const summaryRows: [string, string, number][] = [
     ["Dienst", serviceLabel, 0],
     ["Voorrang", urgent ? "Ja, dringend (binnen 24u, +50%)" : "Nee", 2],
@@ -2762,19 +2799,48 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
               ))}
             </dl>
             <div className="space-y-3">
-              <p className="text-sm font-semibold text-gray-900">Werkadres</p>
-              {addressOptions.length > 1 && !worksiteDifferent ? (
-                <div className="grid gap-2">
-                  {addressOptions.map((o) => (
-                    <OptionCard key={o.id} selected={customerId === o.id} onClick={() => setCustomerId(o.id)} icon={<MapPin className="h-4 w-4" />} label={o.label} />
-                  ))}
-                </div>
-              ) : !worksiteDifferent && addressOptions[0] ? (
-                <OptionCard selected onClick={() => undefined} icon={<MapPin className="h-4 w-4" />} label={addressOptions[0].label} />
-              ) : null}
+              {projects.length > 0 && (
+                <>
+                  <p className="text-sm font-semibold text-gray-900">Bij welke werf?</p>
+                  <div className="grid gap-2">
+                    {projects.map((pr) => (
+                      <OptionCard
+                        key={pr.id}
+                        selected={!worksiteDifferent && projectId === pr.id}
+                        onClick={() => {
+                          setProjectId(pr.id);
+                          setWorksiteDifferent(false);
+                        }}
+                        icon={<Building2 className="h-4 w-4" />}
+                        label={pr.name}
+                        description={[pr.reference, pr.address].filter(Boolean).join(" · ") || undefined}
+                      />
+                    ))}
+                  </div>
+                  <p className="pt-1 text-sm font-semibold text-gray-900">Of op een ander adres</p>
+                </>
+              )}
+              {projects.length === 0 && <p className="text-sm font-semibold text-gray-900">Werkadres</p>}
+              {!worksiteDifferent &&
+                addressOptions.map((o) => (
+                  <OptionCard
+                    key={o.id}
+                    selected={!projectId && (addressOptions.length === 1 || customerId === o.id)}
+                    onClick={() => {
+                      setProjectId("");
+                      setCustomerId(o.id);
+                    }}
+                    icon={<MapPin className="h-4 w-4" />}
+                    label={o.label}
+                    description={projects.length ? "Uw gekende adres" : undefined}
+                  />
+                ))}
               <OptionCard
                 selected={worksiteDifferent}
-                onClick={() => setWorksiteDifferent(!worksiteDifferent)}
+                onClick={() => {
+                  setProjectId("");
+                  setWorksiteDifferent(!worksiteDifferent);
+                }}
                 icon={<MapPin className="h-4 w-4" />}
                 label="Ander werkadres"
                 description="De werken zijn op een ander adres."
