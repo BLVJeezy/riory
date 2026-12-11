@@ -27,6 +27,21 @@ const serviceToReferenceSlug: Record<string, string> = {
   "leegpompen-en-reinigen": "leegpompen-en-reinigen",
 };
 
+// Dienstpagina -> dienst vooraf aangevinkt in het afspraakformulier
+const SERVICE_TO_FORM_DIENST: Record<string, string> = {
+  "camera-inspectie": "Camera inspectie riool",
+  "ontstoppingen-en-geurdetectie": "Ontstopping",
+  "septische-put-ledigen": "Septische put ledigen",
+  "wc-verstopt": "Ontstopping",
+  "keukenafvoer-verstopt": "Ontstopping",
+  "doucheputje-verstopt": "Ontstopping",
+  "riool-verstopt": "Ontstopping",
+  "gootsteen-verstopt": "Ontstopping",
+  "dakgootreiniging": "Dakgootreiniging",
+  "rioolreparatie": "Herstellingswerken aan afvoeren",
+  "rioolvliegjes": "Geurhinder/rioolvliegjes",
+};
+
 const DienstDetail = () => {
   const { slug } = useParams<{ slug: string }>();
   const { t } = useTranslation();
@@ -353,7 +368,7 @@ const DienstDetail = () => {
       </section>
 
       <div ref={formRef}>
-        <AppointmentForm />
+        <AppointmentForm defaultDienst={slug ? SERVICE_TO_FORM_DIENST[slug] : undefined} />
       </div>
       <Footer />
     </>

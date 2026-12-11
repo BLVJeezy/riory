@@ -20,6 +20,11 @@ import {
   Phone,
   MapPin,
   FileText,
+  Plus,
+  Droplets,
+  CloudRain,
+  Cylinder,
+  Camera,
   Building2,
   Briefcase,
   Home,
@@ -70,6 +75,13 @@ const diensten = [
   "Herstellingswerken aan afvoeren",
 ];
 
+const DIENST_ICONS: Record<string, React.ReactNode> = {
+  "Ontstopping": <Droplets className="w-4 h-4" />,
+  "Reinigen van regenput": <CloudRain className="w-4 h-4" />,
+  "Septische put ledigen": <Cylinder className="w-4 h-4" />,
+  "Camera inspectie riool": <Camera className="w-4 h-4" />,
+};
+
 const gevondenOpties = [
   { value: "google", label: "Google" },
   { value: "facebook", label: "Facebook" },
@@ -85,6 +97,21 @@ const gevondenOpties = [
 type KlantType = "particulier" | "bedrijf" | "vrij_beroep" | "syndicus";
 
 const TOTAL_STEPS = 7;
+// Stap 1 (voorwaarden) is geen aparte stap meer: het vinkje staat nu boven de verzendknop.
+// Interne stapnummers blijven gelijk, we slaan index 1 enkel over in de navigatie.
+const VISIBLE_STEPS = [0, 2, 3, 4, 5, 6];
+const VISIBLE_TOTAL = VISIBLE_STEPS.length;
+
+// Top 4 diensten = 88% van alle aanvragen; de rest zit achter "+ Andere dienst".
+const TOP_DIENSTEN = ["Ontstopping", "Reinigen van regenput", "Septische put ledigen", "Camera inspectie riool"];
+
+// BTW-nummer = BE + KBO-nummer → KBO afleiden zodat bedrijven het niet dubbel hoeven in te vullen.
+const kboFromBtw = (btw: string): string => {
+  const d = (btw || "").replace(/\D/g, "");
+  if (d.length < 9 || d.length > 10) return "";
+  const k = d.padStart(10, "0");
+  return `${k.slice(0, 4)}.${k.slice(4, 7)}.${k.slice(7)}`;
+};
 
 // Melding op het bevestigingsscherm dat de facturatie vertraging kan hebben.
 // Uitgeschakeld op 24/11/2026: facturatie loopt weer normaal. Op true zetten om ze terug te tonen.
@@ -109,7 +136,7 @@ const InputField = ({ label, required, icon, ...props }: {
   </div>
 );
 
-const AppointmentForm = () => {
+const AppointmentForm = ({ defaultDienst, defaultPlaats }: { defaultDienst?: string; defaultPlaats?: string } = {}) => {
   const { t } = useTranslation();
   const stepLabels = t("appointmentForm.stepLabels", { returnObjects: true }) as string[];
   const tDiensten = t("appointmentForm.diensten", { returnObjects: true }) as string[];
@@ -129,7 +156,8 @@ const AppointmentForm = () => {
   const [akkoord, setAkkoord] = useState(false);
 
   // Step 2
-  const [dienst, setDienst] = useState("");
+  const [dienst, setDienst] = useState(() => (defaultDienst && diensten.includes(defaultDienst) ? defaultDienst : ""));
+  const [showAlleDiensten, setShowAlleDiensten] = useState(() => !!defaultDienst && diensten.includes(defaultDienst) && !TOP_DIENSTEN.includes(defaultDienst));
 
   // Step 3
   const [urgent, setUrgent] = useState<boolean | null>(null);
@@ -143,11 +171,11 @@ const AppointmentForm = () => {
 
   // Step 5: conditionele vragen + gegevens
   const [woningOuder, setWoningOuder] = useState<boolean | null>(null);
-  const [werfIsFacturatie, setWerfIsFacturatie] = useState<boolean | null>(null);
+  const [werfIsFacturatie, setWerfIsFacturatie] = useState<boolean | null>(true);
 
   const [fact, setFact] = useState({
     naam: "", voornaam: "", bedrijfsnaam: "", btw_nummer: "", kbo_nummer: "",
-    straat: "", huisnummer: "", postcode: "", plaats: "",
+    straat: "", huisnummer: "", postcode: "", plaats: defaultPlaats ?? "",
     email: "", facturatie_email: "", telefoon: "",
   });
 
@@ -306,10 +334,11 @@ const AppointmentForm = () => {
           req(!fact.plaats, tFields.city);
           if (klantType === "bedrijf" || klantType === "vrij_beroep") {
             req(!fact.bedrijfsnaam, tFields.companyName);
-            req(!fact.facturatie_email, tFields.billingEmail);
+            // Facturatie-e-mail is optioneel: leeg = gewoon e-mailadres (zie factForSubmit)
             if (klantType === "bedrijf") {
               req(!fact.btw_nummer, tFields.vat);
-              req(!fact.kbo_nummer, tFields.kbo);
+              // KBO wordt afgeleid uit het BTW-nummer als het leeg blijft
+              req(!fact.kbo_nummer && !kboFromBtw(fact.btw_nummer), tFields.kbo);
             }
             if (klantType === "vrij_beroep") req(!fact.kbo_nummer, tFields.kbo);
           }
@@ -335,6 +364,7 @@ const AppointmentForm = () => {
         break;
       case 6:
         req(!gevondenVia, t("appointmentForm.step6Title"));
+        req(!akkoord, t("appointmentForm.step1Terms"));
         if ((gevondenVia === "mond_aan_mond" || gevondenVia === "installateur" || gevondenVia === "andere")) {
           req(!gevondenDetail.trim(), tDetail[gevondenVia] ?? "");
         }
@@ -370,13 +400,13 @@ const AppointmentForm = () => {
       return;
     }
     if (step < TOTAL_STEPS - 1) {
-      setStep(step + 1);
+      setStep(step === 0 ? 2 : step + 1);
       scrollToForm();
     }
   };
   const prev = () => {
     if (step > 0) {
-      setStep(step - 1);
+      setStep(step === 2 ? 0 : step - 1);
       scrollToForm();
     }
   };
@@ -392,7 +422,16 @@ const AppointmentForm = () => {
     return trimmed;
   };
 
+  // Wat we doorsturen: KBO afgeleid uit BTW indien leeg, facturatie-e-mail valt terug op e-mail.
+  const factForSubmit = {
+    ...fact,
+    kbo_nummer: fact.kbo_nummer || (klantType === "bedrijf" ? kboFromBtw(fact.btw_nummer) : ""),
+    facturatie_email:
+      fact.facturatie_email || (klantType === "bedrijf" || klantType === "vrij_beroep" ? fact.email : ""),
+  };
+
   const handleSubmit = async () => {
+    const fact = factForSubmit;
     setSubmitting(true);
     try {
       const extraInfo = dienst === "Reinigen van regenput" && regenputGrootte
@@ -693,7 +732,7 @@ const AppointmentForm = () => {
       setDakgootMetersForm({ v1: "", v2: "", v3: "" });
       setKlantType("");
       setWoningOuder(null);
-      setWerfIsFacturatie(null);
+      setWerfIsFacturatie(true);
       setFact({ naam: "", voornaam: "", bedrijfsnaam: "", btw_nummer: "", kbo_nummer: "", straat: "", huisnummer: "", postcode: "", plaats: "", email: "", facturatie_email: "", telefoon: "" });
       setWerf({ projectnaam: "", contactpersoon: "", straat: "", huisnummer: "", postcode: "", plaats: "", telefoon: "" });
       setSyndicus({ naam: "", voornaam: "", kantoor: "", straat: "", huisnummer: "", postcode: "", plaats: "", telefoon: "", email: "", facturatie_email: "", naam_vme: "", kbo_nummer: "" });
@@ -721,16 +760,36 @@ const AppointmentForm = () => {
               <p className="text-sm text-muted-foreground mt-1">{t("appointmentForm.step0Sub")}</p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {diensten.map((d, i) => (
-                <OptionCard
-                  key={d}
-                  selected={dienst === d}
-                  onClick={() => setDienst(d)}
-                  icon={<FileText className="w-4 h-4" />}
-                  label={tDiensten[i] ?? d}
-                />
-              ))}
+              {diensten
+                .map((d, i) => ({ d, i }))
+                .filter(({ d }) => showAlleDiensten || TOP_DIENSTEN.includes(d))
+                .sort((a, b) => {
+                  const ia = TOP_DIENSTEN.indexOf(a.d), ib = TOP_DIENSTEN.indexOf(b.d);
+                  return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || a.i - b.i;
+                })
+                .map(({ d, i }) => (
+                  <OptionCard
+                    key={d}
+                    selected={dienst === d}
+                    onClick={() => {
+                      setDienst(d);
+                      // Eén tik = meteen door naar de volgende stap
+                      window.setTimeout(() => { setStep(2); scrollToForm(); }, 180);
+                    }}
+                    icon={DIENST_ICONS[d] ?? <FileText className="w-4 h-4" />}
+                    label={tDiensten[i] ?? d}
+                  />
+                ))}
             </div>
+            {!showAlleDiensten && (
+              <button
+                type="button"
+                onClick={() => setShowAlleDiensten(true)}
+                className="w-full p-3 rounded-lg border-2 border-dashed border-border text-sm font-heading font-semibold text-foreground hover:border-primary/40 hover:bg-muted/50 transition-colors inline-flex items-center justify-center gap-2"
+              >
+                <Plus className="w-4 h-4 text-primary" /> Andere dienst
+              </button>
+            )}
           </div>
         );
 
@@ -951,7 +1010,7 @@ const AppointmentForm = () => {
                       {klantType === "bedrijf" && (
                         <>
                           <InputField label={tFields.vat} required name="btw_nummer" value={fact.btw_nummer} onChange={handleFactChange} placeholder="BE0xxx.xxx.xxx" maxLength={20} />
-                          <InputField label={tFields.kbo} required name="kbo_nummer" value={fact.kbo_nummer} onChange={handleFactChange} placeholder="0xxx.xxx.xxx" maxLength={20} />
+                          <InputField label={`${tFields.kbo} (optioneel)`} name="kbo_nummer" value={fact.kbo_nummer} onChange={handleFactChange} placeholder={kboFromBtw(fact.btw_nummer) || "0xxx.xxx.xxx"} maxLength={20} />
                         </>
                       )}
                       {klantType === "vrij_beroep" && (
@@ -966,7 +1025,7 @@ const AppointmentForm = () => {
                   <InputField label={tFields.city} required name="plaats" value={fact.plaats} onChange={handleFactChange} placeholder={tPh.city} maxLength={100} />
                   <InputField label={tFields.email} required name="email" value={fact.email} onChange={handleFactChange} icon={<Mail className="w-4 h-4" />} placeholder={tPh.email} type="email" maxLength={255} />
                   {(klantType === "bedrijf" || klantType === "vrij_beroep") && (
-                    <InputField label={tFields.billingEmail} required name="facturatie_email" value={fact.facturatie_email} onChange={handleFactChange} icon={<Mail className="w-4 h-4" />} placeholder={tPh.billingEmail} type="email" maxLength={255} />
+                    <InputField label={`${tFields.billingEmail} (optioneel)`} name="facturatie_email" value={fact.facturatie_email} onChange={handleFactChange} icon={<Mail className="w-4 h-4" />} placeholder={tPh.billingEmail} type="email" maxLength={255} />
                   )}
                   <InputField label={tFields.phone} required name="telefoon" value={fact.telefoon} onChange={handlePhoneChange(setFact)} icon={<Phone className="w-4 h-4" />} placeholder="bv. 0472 50 28 14" type="tel" maxLength={20} />
                 </div>
@@ -1103,6 +1162,17 @@ const AppointmentForm = () => {
                 maxLength={200}
               />
             )}
+            <label className="flex items-start gap-3 p-3 rounded-lg border border-border cursor-pointer hover:bg-muted/50 transition-colors">
+              <input
+                type="checkbox"
+                checked={akkoord}
+                onChange={(e) => setAkkoord(e.target.checked)}
+                className="mt-0.5 w-5 h-5 rounded border-border text-primary focus:ring-primary"
+              />
+              <span className="text-sm text-foreground font-body">
+                {t("appointmentForm.step1Agree")} <a href="/algemene-voorwaarden" target="_blank" className="text-primary underline font-semibold">{t("appointmentForm.step1Terms")}</a>.
+              </span>
+            </label>
           </div>
         );
 
@@ -1113,8 +1183,8 @@ const AppointmentForm = () => {
 
   return (
     <section id="offerte" className="section-padding bg-charcoal scroll-mt-8" ref={formRef}>
-      <div className="section-container px-6 md:px-8">
-        <InViewBlock className="text-center mb-10">
+      <div className="section-container px-2 sm:px-6 md:px-8">
+        <InViewBlock className="text-center mb-10 px-4 sm:px-0">
           <h2 className="text-2xl sm:text-3xl md:text-4xl font-heading font-bold uppercase text-primary-foreground mb-3">
             {t("appointmentForm.sectionTitle")}
           </h2>
@@ -1133,27 +1203,36 @@ const AppointmentForm = () => {
         </InViewBlock>
 
         <div ref={formCardRef}>
-        <InViewBlock delay={150} className="bg-background rounded-2xl p-4 sm:p-8 md:p-10 border-4 border-primary max-w-3xl mx-auto shadow-[0_0_60px_hsl(var(--primary)/0.45),0_25px_80px_-10px_hsl(var(--primary)/0.4)] ring-4 ring-primary/20">
+        <InViewBlock delay={150} className="bg-background rounded-2xl p-3.5 sm:p-8 md:p-10 border-2 sm:border-4 border-primary max-w-3xl mx-auto shadow-[0_0_60px_hsl(var(--primary)/0.45),0_25px_80px_-10px_hsl(var(--primary)/0.4)] ring-4 ring-primary/20">
+          {/* Vaste (zakelijke) klanten: sneller via het Klantportaal */}
+          <a
+            href="/klantportaal"
+            data-track-cta="appointment_form_klantportaal"
+            className="mb-4 flex items-center justify-between gap-2 rounded-lg bg-muted/60 px-3 py-2 text-xs sm:text-sm font-body text-foreground hover:bg-muted transition-colors"
+          >
+            <span>Vaste klant? Plan sneller via het <strong>Klantportaal</strong></span>
+            <ChevronRight className="w-4 h-4 shrink-0 text-primary" />
+          </a>
           {/* Stepper - compact on mobile */}
           <div className="mb-6 sm:mb-8">
             {/* Mobile: progress bar + label */}
             <div className="sm:hidden">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-heading font-semibold uppercase tracking-wider text-primary">
-                  {t("appointmentForm.stepPrefix")} {step + 1}/{TOTAL_STEPS}: {stepLabels[step]}
+                  {t("appointmentForm.stepPrefix")} {VISIBLE_STEPS.indexOf(step) + 1}/{VISIBLE_TOTAL}: {stepLabels[step]}
                 </span>
               </div>
               <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
                 <div
                   className="h-full bg-primary rounded-full transition-all duration-300"
-                  style={{ width: `${((step + 1) / TOTAL_STEPS) * 100}%` }}
+                  style={{ width: `${((VISIBLE_STEPS.indexOf(step) + 1) / VISIBLE_TOTAL) * 100}%` }}
                 />
               </div>
             </div>
 
             {/* Desktop: full stepper */}
             <div className="hidden sm:flex items-center justify-between overflow-x-auto pb-2">
-              {stepLabels.map((label, i) => (
+              {VISIBLE_STEPS.map((i, pos) => ({ i, pos, label: stepLabels[i] })).map(({ i, pos, label }) => (
                 <div key={i} className="flex items-center flex-shrink-0">
                   <div className="flex flex-col items-center">
                     <div
@@ -1165,7 +1244,7 @@ const AppointmentForm = () => {
                           : "bg-muted text-muted-foreground"
                       }`}
                     >
-                      {i < step ? <Check className="w-4 h-4" /> : i + 1}
+                      {i < step ? <Check className="w-4 h-4" /> : pos + 1}
                     </div>
                     <span className={`text-[10px] mt-1 font-heading font-semibold uppercase tracking-wider whitespace-nowrap ${
                       i <= step ? "text-primary" : "text-muted-foreground"
@@ -1173,7 +1252,7 @@ const AppointmentForm = () => {
                       {label}
                     </span>
                   </div>
-                  {i < TOTAL_STEPS - 1 && (
+                  {pos < VISIBLE_TOTAL - 1 && (
                     <div className={`w-10 h-0.5 mx-1 ${i < step ? "bg-primary" : "bg-border"}`} />
                   )}
                 </div>
@@ -1242,7 +1321,7 @@ const AppointmentForm = () => {
           setUrgent(null);
           setKlantType("");
           setWoningOuder(null);
-          setWerfIsFacturatie(null);
+          setWerfIsFacturatie(true);
           setFact({ naam: "", voornaam: "", bedrijfsnaam: "", btw_nummer: "", kbo_nummer: "", straat: "", huisnummer: "", postcode: "", plaats: "", email: "", facturatie_email: "", telefoon: "" });
           setWerf({ projectnaam: "", contactpersoon: "", straat: "", huisnummer: "", postcode: "", plaats: "", telefoon: "" });
           setSyndicus({ naam: "", voornaam: "", kantoor: "", straat: "", huisnummer: "", postcode: "", plaats: "", telefoon: "", email: "", facturatie_email: "", naam_vme: "", kbo_nummer: "" });

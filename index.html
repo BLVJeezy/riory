@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Riory BV | Loodgieter & Ontstoppingsdienst Limburg | 24/7</title>
+    <title>Ontstoppingsdienst Limburg 24/7 | Riool & Afvoer Verstopt | Riory</title>
     <meta name="description" content="Riory BV — Loodgieter en ontstoppingsdienst in Limburg. 24/7 bereikbaar in Hasselt, Genk, Tongeren, Bilzen, Sint-Truiden en omstreken. ☎ +32 472 50 28 14">
     <!-- canonical is set dynamically per route by useDocumentMeta -->
     <meta name="author" content="Riory" />
@@ -24,8 +24,8 @@
   
   
   
-  <link rel="preload" as="image" href="/src/assets/hero-mobile.webp" type="image/webp" media="(max-width: 767px)" />
-  <link rel="preload" as="image" href="/src/assets/hero-desktop.webp" type="image/webp" media="(min-width: 768px)" />
+  <!-- Hero-foto (Riory servicewagens) vooraf laden: alleen op de homepage relevant, klein formaat op mobiel -->
+  <link rel="preload" as="image" href="/images/hero/riory-van-hero-1600.webp" imagesrcset="/images/hero/riory-van-hero-800.webp 800w, /images/hero/riory-van-hero-1600.webp 1600w" imagesizes="(min-width: 1024px) 69vw, 100vw" type="image/webp" fetchpriority="high" />
   
   
   
@@ -100,7 +100,7 @@
       "@type": "AggregateRating",
       "ratingValue": "4.9",
       "bestRating": "5",
-      "ratingCount": "109"
+      "ratingCount": "162"
     },
     "hasOfferCatalog": {
       "@type": "OfferCatalog",
@@ -280,8 +280,8 @@
   <script id="cookieyes" type="text/javascript" src="https://cdn-cookieyes.com/client_data/421b1878904c4a74449b4c9646d51e18/script.js"></script>
   <!-- End cookieyes banner -->
 
-  <!-- Microsoft Clarity — sessie-opnames & heatmaps (geblokkeerd tot analytics consent) -->
-  <script type="text/javascript" data-cookieconsent="statistics">
+  <!-- Microsoft Clarity — sessie-opnames & heatmaps (start pas na akkoord voor analytische cookies via CookieYes) -->
+  <script type="text/plain" data-cookieyes="cookieyes-analytics">
     (function(c,l,a,r,i,t,y){
       c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
       t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
@@ -302,7 +302,8 @@
   <meta name="twitter:title" content="Ontstoppingsdienst Limburg 24/7 | Riool & Afvoer Verstopt | Riory">
   <meta property="og:description" content="Ontstoppingsdienst Limburg nodig? Riory is dé ontstoppingsdienst in Limburg — 24/7 bij verstopte afvoer, gootsteen, WC of riool in Bilzen, Hasselt, Genk & Tongeren. Bel nu!">
   <meta name="twitter:description" content="Ontstoppingsdienst Limburg nodig? Riory is dé ontstoppingsdienst in Limburg — 24/7 bij verstopte afvoer, gootsteen, WC of riool in Bilzen, Hasselt, Genk & Tongeren. Bel nu!">
-  <script src="/site-content.js"></script><script src="https://solyn22.lovable.app/api/public/beheer?a=content&site=riory"></script><script src="/site-edit.js" defer></script>
+  <!-- Beheer-inhoud: defer zodat het laden van de pagina niet geblokkeerd wordt (volgorde blijft behouden) -->
+  <script src="/site-content.js" defer></script><script src="https://solyn22.lovable.app/api/public/beheer?a=content&site=riory" defer></script><script src="/site-edit.js" defer></script>
 </head>
 
   <body>

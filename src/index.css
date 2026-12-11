@@ -125,3 +125,36 @@
 html {
   scroll-behavior: smooth;
 }
+
+/* CookieYes-melding compacter op mobiel (bedekte ~48% van het scherm).
+   Accepteren én weigeren blijven allebei even zichtbaar (GDPR). */
+@media (max-width: 767px) {
+  .cky-consent-container .cky-consent-bar { padding: 10px 12px !important; }
+  .cky-consent-container .cky-notice .cky-title { display: none !important; }
+  .cky-consent-container .cky-notice-des,
+  .cky-consent-container .cky-notice-des * {
+    font-size: 12px !important;
+    line-height: 1.35 !important;
+    margin: 0 !important;
+  }
+  .cky-consent-container .cky-notice-des {
+    display: -webkit-box !important;
+    -webkit-line-clamp: 2 !important;
+    -webkit-box-orient: vertical !important;
+    overflow: hidden !important;
+    max-height: 2.8em !important;
+  }
+  .cky-consent-container .cky-notice-btn-wrapper {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+    margin-top: 8px !important;
+  }
+  .cky-consent-container .cky-notice-btn-wrapper .cky-btn {
+    flex: 1 1 30% !important;
+    margin: 0 !important;
+    padding: 7px 6px !important;
+    font-size: 12px !important;
+  }
+}

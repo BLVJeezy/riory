@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Menu, X, ChevronDown } from "lucide-react";
+import { Menu, X, ChevronDown, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useTheme } from "@/components/ThemeProvider";
@@ -223,6 +223,15 @@ const Navbar = () => {
 
         {/* Mobile controls */}
         <div className="xl:hidden flex items-center gap-2">
+          <a
+            href="tel:+32472502814"
+            data-track-cta="nav_mobile_call"
+            aria-label="Bel Riory: 0472 50 28 14"
+            className="relative z-50 h-10 inline-flex items-center justify-center gap-1.5 rounded-full bg-[hsl(var(--urgent))] text-[hsl(var(--urgent-foreground))] px-3.5 font-heading font-bold text-xs uppercase tracking-wide shadow-[0_4px_14px_hsl(var(--urgent)/0.35)] active:scale-95 transition-transform"
+          >
+            <Phone className="w-3.5 h-3.5 fill-current" />
+            <span>Bel</span>
+          </a>
           <button
             className={`relative z-50 w-10 h-10 flex items-center justify-center rounded border transition-colors ${navIconBorderClass}`}
             onClick={() => setIsOpen(!isOpen)}

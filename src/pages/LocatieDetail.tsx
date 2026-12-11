@@ -659,7 +659,7 @@ const LocatieDetail = () => {
       </section>
 
       <div ref={formRef}>
-        <AppointmentForm />
+        <AppointmentForm defaultPlaats={location?.city} />
       </div>
       <FAQSection />
       <Footer />
