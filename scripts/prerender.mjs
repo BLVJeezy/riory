@@ -152,6 +152,8 @@ for (const base of basePaths) {
 // ---------- 404 ----------
 {
   const { html: appHtml, head } = ssr.render("/__pagina-niet-gevonden__");
+  head.title = "Pagina niet gevonden | Riory";
+  head.description = "Deze pagina bestaat niet (meer). Bel Riory 24/7 op +32 472 50 28 14 of ga naar de homepage.";
   head.canonical = undefined;
   head.alternates = [];
   head.jsonLd = [];

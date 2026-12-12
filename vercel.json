@@ -19,83 +19,83 @@
   "rewrites": [
     {
       "source": "/admin",
-      "destination": "/app-shell.html"
+      "destination": "/app-shell"
     },
     {
       "source": "/:lang(en|fr)/admin",
-      "destination": "/app-shell.html"
+      "destination": "/app-shell"
     },
     {
       "source": "/admin/:path*",
-      "destination": "/app-shell.html"
+      "destination": "/app-shell"
     },
     {
       "source": "/:lang(en|fr)/admin/:path*",
-      "destination": "/app-shell.html"
+      "destination": "/app-shell"
     },
     {
       "source": "/klantportaal",
-      "destination": "/app-shell.html"
+      "destination": "/app-shell"
     },
     {
       "source": "/:lang(en|fr)/klantportaal",
-      "destination": "/app-shell.html"
+      "destination": "/app-shell"
     },
     {
       "source": "/klantportaal/:path*",
-      "destination": "/app-shell.html"
+      "destination": "/app-shell"
     },
     {
       "source": "/:lang(en|fr)/klantportaal/:path*",
-      "destination": "/app-shell.html"
+      "destination": "/app-shell"
     },
     {
       "source": "/klantenportaal",
-      "destination": "/app-shell.html"
+      "destination": "/app-shell"
     },
     {
       "source": "/:lang(en|fr)/klantenportaal",
-      "destination": "/app-shell.html"
+      "destination": "/app-shell"
     },
     {
       "source": "/klantenportaal/:path*",
-      "destination": "/app-shell.html"
+      "destination": "/app-shell"
     },
     {
       "source": "/:lang(en|fr)/klantenportaal/:path*",
-      "destination": "/app-shell.html"
+      "destination": "/app-shell"
     },
     {
       "source": "/unsubscribe",
-      "destination": "/app-shell.html"
+      "destination": "/app-shell"
     },
     {
       "source": "/:lang(en|fr)/unsubscribe",
-      "destination": "/app-shell.html"
+      "destination": "/app-shell"
     },
     {
       "source": "/test",
-      "destination": "/app-shell.html"
+      "destination": "/app-shell"
     },
     {
       "source": "/:lang(en|fr)/test",
-      "destination": "/app-shell.html"
+      "destination": "/app-shell"
     },
     {
       "source": "/regio/genk/test",
-      "destination": "/app-shell.html"
+      "destination": "/app-shell"
     },
     {
       "source": "/:lang(en|fr)/regio/genk/test",
-      "destination": "/app-shell.html"
+      "destination": "/app-shell"
     },
     {
       "source": "/prijscalculator",
-      "destination": "/spa.html"
+      "destination": "/spa"
     },
     {
       "source": "/:lang(en|fr)/prijscalculator",
-      "destination": "/spa.html"
+      "destination": "/spa"
     }
   ],
   "headers": [
