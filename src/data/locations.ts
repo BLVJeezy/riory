@@ -36,7 +36,7 @@ export const allLocations: LocationData[] = [
     h1: "Loodgieter & Ontstoppingsdienst Hasselt — 24/7 Riool Verstopt?",
     metaTitle: "Ontstoppingsdienst Hasselt 24/7 | Riory",
     metaDescription: "Loodgieter nodig in Hasselt? Riory lost elk rioolprobleem op — ontstoppingsdienst, septische put ledigen & camera-inspectie. ✓ 24/7 ✓ Kermt & Kuringen ✓ Vaste prijs. Bel nu!",
-    intro: "Loodgieter nodig in Hasselt? Of uw riool is verstopt, uw septische put loopt over, of u rioollucht heeft in huis — Riory is uw lokale loodgieter en ontstoppingsdienst in Hasselt, 24/7 bereikbaar, doorgaans binnen 1 à 2 uur ter plaatse. Wij werken dagelijks in heel Hasselt en alle deelgemeenten: Kermt, Kuringen, Stevoort, Wimmertingen en Sint-Lambrechts-Herk. Of het nu gaat om een verstopte WC in een appartement in het centrum, een trage gootsteen in een rijhuis in Kermt, rioollucht in een kelder in Kuringen, of het ledigen van een septische put in het buitengebied rond Stevoort — wij kennen elk type woning en elk type rioolprobleem in Hasselt. Met professionele hogedrukapparatuur, camera-inspectie en zuigwagens lossen wij élk probleem op. Vaste tarieven met duidelijk gecommuniceerde rijkosten, altijd netjes achtergelaten.",
+    intro: "Loodgieter nodig in Hasselt? Of uw riool is verstopt, uw septische put loopt over, of u rioollucht heeft in huis — Riory is uw lokale loodgieter en ontstoppingsdienst in Hasselt, 24/7 bereikbaar, doorgaans binnen 1 à 2 uur ter plaatse. Wij werken dagelijks in heel Hasselt en alle deelgemeenten: Kermt, Kuringen, Wimmertingen en Sint-Lambrechts-Herk. Of het nu gaat om een verstopte WC in een appartement in het centrum, een trage gootsteen in een rijhuis in Kermt, rioollucht in een kelder in Kuringen, of het ledigen van een septische put in het buitengebied — wij kennen elk type woning en elk type rioolprobleem in Hasselt. Met professionele hogedrukapparatuur, camera-inspectie en zuigwagens lossen wij élk probleem op. Vaste tarieven met duidelijk gecommuniceerde rijkosten, altijd netjes achtergelaten.",
     services: [
       {
         title: "Ontstoppingsdienst Hasselt — WC, riool & afvoer",
@@ -78,7 +78,7 @@ export const allLocations: LocationData[] = [
       },
       {
         question: "Bedient Riory ook de deelgemeenten van Hasselt?",
-        answer: "Absoluut. Wij bedienen heel Hasselt inclusief Kermt, Kuringen, Stevoort, Wimmertingen, Sint-Lambrechts-Herk en alle omliggende wijken. Rijkosten worden altijd vooraf duidelijk meegedeeld.",
+        answer: "Absoluut. Wij bedienen heel Hasselt inclusief Kermt, Kuringen, Wimmertingen, Sint-Lambrechts-Herk en alle omliggende wijken. Rijkosten worden altijd vooraf duidelijk meegedeeld.",
       },
     ],
     nearbyAreas: ["Genk", "Zonhoven", "Diepenbeek", "Herk-de-Stad", "Lummen"],
