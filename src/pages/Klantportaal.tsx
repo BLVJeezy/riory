@@ -73,6 +73,7 @@ import {
   loginTokenFromHash,
   hasPortalSession,
   requestAppointment,
+  sendPortalAppointmentMails,
   requestInvoiceCopy,
   reportProblem,
   fetchPayment,
@@ -1868,15 +1869,17 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
     }
     setSubmitting(true);
     try {
-      await requestAppointment({
-        description: extra ? `${extra}\n\n${description}` : description,
-        preferredWindow:
-          [
-            prefDate ? format(prefDate, "EEEE d MMMM", { locale: nl }) : "",
-            prefPart && prefPart !== "maakt niet uit" ? prefPart : "",
-          ]
-            .filter(Boolean)
-            .join(" · ") || undefined,
+      const fullDescription = extra ? `${extra}\n\n${description}` : description;
+      const preferredWindow =
+        [
+          prefDate ? format(prefDate, "EEEE d MMMM", { locale: nl }) : "",
+          prefPart && prefPart !== "maakt niet uit" ? prefPart : "",
+        ]
+          .filter(Boolean)
+          .join(" · ") || undefined;
+      const created = await requestAppointment({
+        description: fullDescription,
+        preferredWindow,
         contactPhone: contactPhone || undefined,
         customerId: customerId || undefined,
         projectId: projectId && !worksiteDifferent ? projectId : undefined,
@@ -1889,7 +1892,25 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
         worksitePostalCode: worksiteDifferent ? worksitePostalCode : undefined,
         worksiteCity: worksiteDifferent ? worksiteCity : undefined,
       });
-      toast.success("Uw aanvraag is ontvangen. Riory neemt snel contact op.");
+      if (created?.id) {
+        const pickedProject =
+          projectId && !worksiteDifferent ? (rawData.projects ?? []).find((p) => p.id === projectId) ?? null : null;
+        void sendPortalAppointmentMails({
+          requestId: created.id,
+          accountEmail: rawData.accountEmail,
+          customer: rawData.customers.find((c) => c.id === customerId) ?? rawData.customer,
+          serviceLabel: rawData.services.find((sv) => sv.key === service)?.label ?? service,
+          urgent,
+          description: fullDescription,
+          preferredWindow,
+          phone: contactPhone || undefined,
+          project: pickedProject,
+          worksite: worksiteDifferent
+            ? { street: worksiteStreet, houseNumber: worksiteHouseNumber, postalCode: worksitePostalCode, city: worksiteCity }
+            : null,
+        });
+      }
+      toast.success("Uw aanvraag is ontvangen. U krijgt een bevestiging per mail.");
       setDescription("");
       setService("");
       setPrefDate(undefined);

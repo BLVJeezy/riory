@@ -208,8 +208,84 @@ export async function loadOverview(): Promise<PortalOverview> {
   return (await call("overview", {})).json();
 }
 
-export async function requestAppointment(input: PortalAppointmentInput): Promise<void> {
-  await call("appointment", input);
+/** Returns the id of the new request; demo accounts get no id (nothing is stored). */
+export async function requestAppointment(input: PortalAppointmentInput): Promise<{ id?: string }> {
+  return (await call("appointment", input)).json().catch(() => ({}));
+}
+
+/**
+ * Same two mails as the appointment form on the homepage: a notice to afspraak@riory.be
+ * and a confirmation to the customer. Failures never block the request itself.
+ */
+export async function sendPortalAppointmentMails(args: {
+  requestId: string;
+  accountEmail: string;
+  customer: PortalCustomer | null;
+  serviceLabel: string;
+  urgent: boolean;
+  description: string;
+  preferredWindow?: string;
+  phone?: string;
+  project?: PortalProject | null;
+  worksite?: { street?: string; houseNumber?: string; postalCode?: string; city?: string } | null;
+}): Promise<void> {
+  const { supabase } = await import("@/integrations/supabase/client");
+  const c = args.customer;
+  const [voornaam, ...rest] = (c?.name ?? "").trim().split(/\s+/);
+  const isCompany = !!c?.vat_number;
+  const beschrijving = [
+    args.description.trim(),
+    args.preferredWindow ? `Voorkeur moment: ${args.preferredWindow}` : "",
+    c?.customer_number ? `Klantnummer: ${c.customer_number}` : "",
+    "[Aangevraagd via het klantportaal]",
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const data = {
+    dienst: args.serviceLabel || undefined,
+    urgent: args.urgent,
+    klantType: isCompany ? "bedrijf" : "particulier",
+    voornaam: isCompany ? undefined : voornaam || undefined,
+    naam: isCompany ? undefined : rest.join(" ") || undefined,
+    bedrijfsnaam: isCompany ? c?.name : undefined,
+    btwNummer: c?.vat_number || undefined,
+    email: args.accountEmail,
+    facturatieEmail: c?.billing_email && c.billing_email !== args.accountEmail ? c.billing_email : undefined,
+    telefoon: args.phone || c?.phone || undefined,
+    straat: c?.street || undefined,
+    huisnummer: c?.house_number || undefined,
+    postcode: c?.postal_code || undefined,
+    plaats: c?.city || undefined,
+    werfProjectnaam: args.project?.name || undefined,
+    werfStraat: args.worksite?.street || (args.project?.address ?? undefined),
+    werfHuisnummer: args.worksite?.houseNumber || undefined,
+    werfPostcode: args.worksite?.postalCode || undefined,
+    werfPlaats: args.worksite?.city || undefined,
+    leadBron: "Klantportaal",
+    beschrijving,
+  };
+  const send = (body: Record<string, unknown>) =>
+    supabase.functions
+      .invoke("send-transactional-email", { body })
+      .then(({ error }) => {
+        if (error) console.error("Portal appointment mail failed:", error);
+      })
+      .catch((e) => console.error("Portal appointment mail failed:", e));
+  await Promise.all([
+    send({
+      templateName: "appointment-notification",
+      recipientEmail: "afspraak@riory.be",
+      replyToEmail: args.accountEmail,
+      idempotencyKey: `portal-appointment-${args.requestId}`,
+      templateData: data,
+    }),
+    send({
+      templateName: "afspraak-confirmation",
+      recipientEmail: args.accountEmail,
+      idempotencyKey: `portal-afspraak-confirm-${args.requestId}`,
+      templateData: { ...data, voornaam: isCompany ? undefined : voornaam || undefined },
+    }),
+  ]);
 }
 
 export async function updateProfile(input: PortalProfileInput): Promise<void> {
