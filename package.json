@@ -5,14 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && vite build --ssr src/entry-server.tsx --outDir dist-ssr && node scripts/prerender.mjs",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
     "build:mcp": "node scripts/build-mcp.mjs",
-    "mcp:dev": "node scripts/build-mcp.mjs && node scripts/mcp-dev-server.mjs"
+    "mcp:dev": "node scripts/build-mcp.mjs && node scripts/mcp-dev-server.mjs",
+    "build:spa": "vite build"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",

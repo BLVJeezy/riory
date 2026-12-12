@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, type ComponentType, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { AuthProvider } from "@/hooks/useAuth";
@@ -132,13 +132,16 @@ const AppRoutes = () => (
   </Routes>
 );
 
-const App = () => (
+type RouterComponent = ComponentType<{ children?: ReactNode; location?: string }>;
+
+// In de browser: BrowserRouter. Bij het prerenderen geeft entry-server een StaticRouter mee.
+const App = ({ Router = BrowserRouter as RouterComponent, url }: { Router?: RouterComponent; url?: string }) => (
   <QueryClientProvider client={queryClient}>
     <ThemeProvider>
       <TooltipProvider>
         <Toaster />
         <Sonner />
-        <BrowserRouter>
+        <Router {...(url ? { location: url } : {})}>
           <LanguageProvider>
             <AuthProvider>
               <PriceCalculatorFeatureGate>
@@ -154,7 +157,7 @@ const App = () => (
               </PriceCalculatorFeatureGate>
             </AuthProvider>
           </LanguageProvider>
-        </BrowserRouter>
+        </Router>
       </TooltipProvider>
     </ThemeProvider>
   </QueryClientProvider>

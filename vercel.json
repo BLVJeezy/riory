@@ -4,12 +4,98 @@
       "source": "/:path+/",
       "destination": "/:path+",
       "permanent": true
+    },
+    {
+      "source": "/index",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/:lang(en|fr)/index",
+      "destination": "/:lang",
+      "permanent": true
     }
   ],
   "rewrites": [
     {
-      "source": "/((?!api/).*)",
-      "destination": "/index.html"
+      "source": "/admin",
+      "destination": "/app-shell"
+    },
+    {
+      "source": "/:lang(en|fr)/admin",
+      "destination": "/app-shell"
+    },
+    {
+      "source": "/admin/:path*",
+      "destination": "/app-shell"
+    },
+    {
+      "source": "/:lang(en|fr)/admin/:path*",
+      "destination": "/app-shell"
+    },
+    {
+      "source": "/klantportaal",
+      "destination": "/app-shell"
+    },
+    {
+      "source": "/:lang(en|fr)/klantportaal",
+      "destination": "/app-shell"
+    },
+    {
+      "source": "/klantportaal/:path*",
+      "destination": "/app-shell"
+    },
+    {
+      "source": "/:lang(en|fr)/klantportaal/:path*",
+      "destination": "/app-shell"
+    },
+    {
+      "source": "/klantenportaal",
+      "destination": "/app-shell"
+    },
+    {
+      "source": "/:lang(en|fr)/klantenportaal",
+      "destination": "/app-shell"
+    },
+    {
+      "source": "/klantenportaal/:path*",
+      "destination": "/app-shell"
+    },
+    {
+      "source": "/:lang(en|fr)/klantenportaal/:path*",
+      "destination": "/app-shell"
+    },
+    {
+      "source": "/unsubscribe",
+      "destination": "/app-shell"
+    },
+    {
+      "source": "/:lang(en|fr)/unsubscribe",
+      "destination": "/app-shell"
+    },
+    {
+      "source": "/test",
+      "destination": "/app-shell"
+    },
+    {
+      "source": "/:lang(en|fr)/test",
+      "destination": "/app-shell"
+    },
+    {
+      "source": "/regio/genk/test",
+      "destination": "/app-shell"
+    },
+    {
+      "source": "/:lang(en|fr)/regio/genk/test",
+      "destination": "/app-shell"
+    },
+    {
+      "source": "/prijscalculator",
+      "destination": "/spa"
+    },
+    {
+      "source": "/:lang(en|fr)/prijscalculator",
+      "destination": "/spa"
     }
   ],
   "headers": [
@@ -29,6 +115,34 @@
           "value": "*"
         }
       ]
+    },
+    {
+      "source": "/(admin|klantportaal|klantenportaal|unsubscribe|test)(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/(en/|fr/)(admin|klantportaal|klantenportaal|unsubscribe|test)(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/llms.txt",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "text/plain; charset=utf-8"
+        }
+      ]
     }
-  ]
+  ],
+  "cleanUrls": true
 }

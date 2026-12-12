@@ -29,7 +29,9 @@ import fotoOntstopping from "@/assets/refs/ontstopping-afvoerput-1.webp";
 import fotoCamera from "@/assets/service-camera-inspectie.webp";
 import fotoSeptisch from "@/assets/refs/septisch-1.webp";
 import fotoRegenput from "@/assets/refs/regenput-1.webp";
-import { businessRatingSchema, SYMPTOM_SERVICE_SLUGS } from "@/data/reviews";
+import { SYMPTOM_SERVICE_SLUGS } from "@/data/reviews";
+import { businessRef } from "@/data/business";
+import { useJsonLd } from "@/hooks/useJsonLd";
 import { useLanguage } from "@/i18n/LanguageProvider";
 import {
   Accordion,
@@ -67,112 +69,53 @@ const LocatieDetail = () => {
   usePageView(`/regio/${slug}`);
   useDocumentMeta(localMetaTitle, localMetaDesc, { xDefaultLang });
 
+  // Regio-JSON-LD (Service + foto's + FAQ). Het bedrijfsblok (Plumber) staat sitebreed in <head>.
+  useJsonLd(
+    `jsonld-location-${slug}`,
+    location
+      ? [
+          {
+            "@context": "https://schema.org",
+            "@type": "Service",
+            serviceType: ["Loodgieter", "Ontstoppingsdienst"],
+            areaServed: location.geo
+              ? {
+                  "@type": "City",
+                  name: location.city,
+                  geo: { "@type": "GeoCoordinates", latitude: location.geo.lat, longitude: location.geo.lng },
+                }
+              : { "@type": "City", name: location.city },
+            provider: businessRef(),
+          },
+          ...(location.photos || []).map((photo) => ({
+            "@context": "https://schema.org",
+            "@type": "ImageObject",
+            contentUrl: `https://www.riory.be${photo.src}`,
+            name: photo.alt,
+            caption: photo.caption,
+            creditText: "Riory BV",
+            copyrightHolder: businessRef(),
+            contentLocation: {
+              "@type": "Place",
+              name: `${photo.caption.split("— ")[1] || location.city}, ${location.city}`,
+              geo: { "@type": "GeoCoordinates", latitude: photo.lat, longitude: photo.lng },
+            },
+          })),
+          {
+            "@context": "https://schema.org",
+            "@type": "FAQPage",
+            mainEntity: location.faq.map((f) => ({
+              "@type": "Question",
+              name: f.question,
+              acceptedAnswer: { "@type": "Answer", text: f.answer },
+            })),
+          },
+        ]
+      : null,
+  );
+
   useEffect(() => {
     if (!location) return;
-
-    const script = document.createElement("script");
-    script.type = "application/ld+json";
-    script.id = `jsonld-location-${slug}`;
-    script.textContent = JSON.stringify([
-      {
-        "@context": "https://schema.org",
-        "@type": "LocalBusiness",
-        name: "Riory BV",
-        "@id": "https://www.riory.be/#business",
-        url: "https://www.riory.be",
-        telephone: "+32472502814",
-        email: "info@riory.be",
-        description:
-          "Riory BV is uw loodgieter en ontstoppingsdienst in Limburg. 24/7 bereikbaar voor loodgieterwerk, rioolentstoppingen, camera-inspectie en septische put ledigen.",
-        address: {
-          "@type": "PostalAddress",
-          streetAddress: "Natveld 47",
-          addressLocality: "Bilzen-Hoeselt",
-          addressRegion: "Limburg",
-          postalCode: "3740",
-          addressCountry: "BE",
-        },
-        areaServed: [
-          "Bilzen", "Hasselt", "Genk", "Tongeren", "Hoeselt",
-          "Sint-Truiden", "Diepenbeek", "Riemst", "Wellen",
-          "Zutendaal", "Alken", "Borgloon", "Kortessem", "Vliermaal", "Vreren",
-          "Maastricht",
-        ],
-        openingHours: "Mo-Su 00:00-24:00",
-        openingHoursSpecification: [
-          {
-            "@type": "OpeningHoursSpecification",
-            dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
-            opens: "00:00",
-            closes: "23:59",
-          },
-        ],
-        geo: {
-          "@type": "GeoCoordinates",
-          latitude: "50.8681",
-          longitude: "5.5134",
-        },
-        hasMap: "https://maps.google.com/?q=Riory+BV+Bilzen",
-        priceRange: "€€",
-        paymentAccepted: "Cash, Bancontact",
-        currenciesAccepted: "EUR",
-        ...businessRatingSchema(),
-        hasOfferCatalog: {
-          "@type": "OfferCatalog",
-          name: "Diensten Riory BV",
-          itemListElement: [
-            { "@type": "Offer", itemOffered: { "@type": "Service", name: "Loodgieter" } },
-            { "@type": "Offer", itemOffered: { "@type": "Service", name: "Ontstoppingsdienst" } },
-            { "@type": "Offer", itemOffered: { "@type": "Service", name: "Camera-inspectie riolering" } },
-            { "@type": "Offer", itemOffered: { "@type": "Service", name: "Septische put ledigen" } },
-            { "@type": "Offer", itemOffered: { "@type": "Service", name: "Rioolreiniging hogedruk" } },
-            { "@type": "Offer", itemOffered: { "@type": "Service", name: "Geurdetectie riolering" } },
-          ],
-        },
-      },
-      {
-        "@context": "https://schema.org",
-        "@type": "Service",
-        serviceType: ["Loodgieter", "Ontstoppingsdienst"],
-        areaServed: location.geo
-          ? {
-              "@type": "City",
-              name: location.city,
-              geo: { "@type": "GeoCoordinates", latitude: location.geo.lat, longitude: location.geo.lng },
-            }
-          : { "@type": "City", name: location.city },
-        provider: {
-          "@type": "LocalBusiness",
-          name: "Riory BV",
-          "@id": "https://www.riory.be/#business",
-        },
-      },
-      ...(location.photos || []).map((photo) => ({
-        "@context": "https://schema.org",
-        "@type": "ImageObject",
-        contentUrl: `https://www.riory.be${photo.src}`,
-        name: photo.alt,
-        caption: photo.caption,
-        creditText: "Riory BV",
-        copyrightHolder: { "@id": "https://www.riory.be/#business" },
-        contentLocation: {
-          "@type": "Place",
-          name: `${photo.caption.split("— ")[1] || location.city}, ${location.city}`,
-          geo: { "@type": "GeoCoordinates", latitude: photo.lat, longitude: photo.lng },
-        },
-      })),
-      {
-        "@context": "https://schema.org",
-        "@type": "FAQPage",
-        mainEntity: location.faq.map((f) => ({
-          "@type": "Question",
-          name: f.question,
-          acceptedAnswer: { "@type": "Answer", text: f.answer },
-        })),
-      },
-    ]);
-
-    document.head.appendChild(script);
 
     const geoMetas: HTMLMetaElement[] = [];
     if (location.geo) {
@@ -193,7 +136,6 @@ const LocatieDetail = () => {
     }
 
     return () => {
-      document.getElementById(`jsonld-location-${slug}`)?.remove();
       geoMetas.forEach((m) => m.remove());
     };
   }, [location, slug]);
