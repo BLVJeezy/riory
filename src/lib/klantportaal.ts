@@ -264,6 +264,32 @@ export async function sendPortalAppointmentMails(args: {
     leadBron: "Klantportaal",
     beschrijving,
   };
+  // Count the request in the admin statistics, with "Klantportaal" as its source.
+  const { error: statErr } = await supabase.from("appointments").insert({
+    id: args.requestId,
+    dienst: args.serviceLabel || "Afspraak via klantportaal",
+    urgent: args.urgent,
+    klant_type: data.klantType,
+    fact_naam: data.naam ?? null,
+    fact_voornaam: data.voornaam ?? null,
+    fact_bedrijfsnaam: data.bedrijfsnaam ?? null,
+    fact_btw_nummer: data.btwNummer ?? null,
+    fact_straat: data.straat ?? null,
+    fact_huisnummer: data.huisnummer ?? null,
+    fact_postcode: data.postcode ?? null,
+    fact_plaats: data.plaats ?? null,
+    fact_email: args.accountEmail,
+    fact_telefoon: data.telefoon ?? null,
+    werf_projectnaam: data.werfProjectnaam ?? null,
+    werf_straat: data.werfStraat ?? null,
+    werf_huisnummer: data.werfHuisnummer ?? null,
+    werf_postcode: data.werfPostcode ?? null,
+    werf_plaats: data.werfPlaats ?? null,
+    beschrijving,
+    gevonden_via: "klantportaal",
+    lead_bron: "klantportaal",
+  });
+  if (statErr) console.error("Portal appointment statistics failed:", statErr);
   const send = (body: Record<string, unknown>) =>
     supabase.functions
       .invoke("send-transactional-email", { body })

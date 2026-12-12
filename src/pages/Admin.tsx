@@ -118,6 +118,7 @@ const SOURCE_LABELS: Record<string, string> = {
   tv: "TV",
   beurs: "Beurs / Event",
   anders: "Anders",
+  klantportaal: "Klantportaal",
 };
 
 const labelFor = (v: string | null) => {
@@ -271,7 +272,9 @@ const Admin = () => {
 
   const calculatorStats = useMemo(() => {
     const viaCalculator = filteredSources.filter((s) => s.lead_bron === "calculator").length;
-    const rechtstreeks = filteredSources.length - viaCalculator;
+    const rechtstreeks = filteredSources.filter(
+      (s) => s.lead_bron !== "calculator" && s.lead_bron !== "klantportaal",
+    ).length;
     const totaal = filteredSources.length;
     const percentage = totaal > 0 ? Math.round((viaCalculator / totaal) * 100) : 0;
     return { viaCalculator, rechtstreeks, totaal, percentage };
@@ -698,7 +701,9 @@ const Admin = () => {
           labelFor(s.gevonden_via),
           s.lead_bron === "calculator"
             ? `Calculator${s.lead_bron_prijs ? ` (${s.lead_bron_prijs})` : ""}`
-            : "Rechtstreeks",
+            : s.lead_bron === "klantportaal"
+              ? "Klantportaal"
+              : "Rechtstreeks",
           s.urgent ? "Ja (prioritair, +50%)" : "Nee",
         ]),
         columnStyles: {
@@ -1324,7 +1329,7 @@ const Admin = () => {
                               <p className="text-xs text-muted-foreground font-body truncate">{s.dienst}</p>
                               <div className="flex items-center gap-1.5">
                                 <span className={`text-[10px] font-heading font-semibold px-1.5 py-0.5 rounded-full ${s.lead_bron === "calculator" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"}`}>
-                                  {s.lead_bron === "calculator" ? "🧮 Calculator" : "Rechtstreeks"}
+                                  {s.lead_bron === "calculator" ? "🧮 Calculator" : s.lead_bron === "klantportaal" ? "Klantportaal" : "Rechtstreeks"}
                                 </span>
                                 {s.lead_bron === "calculator" && s.lead_bron_prijs && (
                                   <span className="text-[10px] text-muted-foreground font-body">{s.lead_bron_prijs}</span>
@@ -1368,7 +1373,7 @@ const Admin = () => {
                                 </td>
                                 <td className="py-2 pr-3">
                                   <span className={`text-xs font-heading font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${s.lead_bron === "calculator" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"}`}>
-                                    {s.lead_bron === "calculator" ? "🧮 Calculator" : "Rechtstreeks"}
+                                    {s.lead_bron === "calculator" ? "🧮 Calculator" : s.lead_bron === "klantportaal" ? "Klantportaal" : "Rechtstreeks"}
                                   </span>
                                   {s.lead_bron === "calculator" && s.lead_bron_prijs && (
                                     <span className="block text-[11px] text-muted-foreground mt-0.5">{s.lead_bron_prijs}</span>
