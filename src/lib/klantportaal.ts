@@ -214,7 +214,7 @@ export async function requestAppointment(input: PortalAppointmentInput): Promise
 }
 
 /**
- * Same two mails as the appointment form on the homepage: a notice to afspraak@riory.be
+ * Same two mails as the appointment form on the homepage: a notice to info@riory.be
  * and a confirmation to the customer. Failures never block the request itself.
  */
 export async function sendPortalAppointmentMails(args: {
@@ -300,7 +300,9 @@ export async function sendPortalAppointmentMails(args: {
   await Promise.all([
     send({
       templateName: "appointment-notification",
-      recipientEmail: "afspraak@riory.be",
+      // Not afspraak@riory.be: every mail there becomes a task in the werkbonnen app,
+      // and the portal request already is one.
+      recipientEmail: "info@riory.be",
       replyToEmail: args.accountEmail,
       idempotencyKey: `portal-appointment-${args.requestId}`,
       templateData: data,
