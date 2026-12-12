@@ -1,9 +1,10 @@
 // Centrale plek om de Google-review-cijfers en review snippets te beheren.
 // Update deze waarden zodra de echte Google-cijfers wijzigen.
 
+// Laatst gecontroleerd in het Google Business Profile: 12 december 2026 (4.9, 172 reviews).
 export const REVIEW_STATS = {
   ratingValue: "4.9",
-  reviewCount: "162",
+  reviewCount: "172",
   bestRating: "5",
   worstRating: "1",
 } as const;
@@ -27,26 +28,11 @@ export const FEATURED_REVIEWS: FeaturedReview[] = [
   },
 ];
 
-/** Schema.org AggregateRating + Review blok dat in een LocalBusiness JSON-LD kan worden gestopt. */
-export const businessRatingSchema = () => ({
-  aggregateRating: {
-    "@type": "AggregateRating",
-    ratingValue: REVIEW_STATS.ratingValue,
-    reviewCount: REVIEW_STATS.reviewCount,
-    bestRating: REVIEW_STATS.bestRating,
-    worstRating: REVIEW_STATS.worstRating,
-  },
-  review: FEATURED_REVIEWS.map((r) => ({
-    "@type": "Review",
-    reviewRating: {
-      "@type": "Rating",
-      ratingValue: String(r.rating),
-      bestRating: REVIEW_STATS.bestRating,
-    },
-    author: { "@type": "Person", name: r.author },
-    reviewBody: r.body,
-  })),
-});
+/**
+ * Bewust leeg: Google staat geen zelf-geplaatste aggregateRating/Review-markup toe
+ * voor de eigen LocalBusiness. De reviews blijven zichtbaar op de site en in het GBP.
+ */
+export const businessRatingSchema = () => ({});
 
 /** Slugs van symptoom-/spoed-diensten (voor Navbar "Spoedgevallen" subsectie etc.). */
 export const SYMPTOM_SERVICE_SLUGS = [

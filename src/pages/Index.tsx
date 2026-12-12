@@ -1,7 +1,7 @@
-import { useEffect } from "react";
 import { usePageView } from "@/hooks/usePageView";
 import { useDocumentMeta } from "@/hooks/useDocumentMeta";
-import { businessRatingSchema } from "@/data/reviews";
+import { businessRef } from "@/data/business";
+import { useJsonLd } from "@/hooks/useJsonLd";
 import { Link } from "react-router-dom";
 import { Calculator, ArrowRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -27,43 +27,27 @@ import Footer from "@/components/Footer";
 
 const Index = () => {
   const { t } = useTranslation();
-  const { localizedPath } = useLanguage();
+  const { localizedPath, lang } = useLanguage();
   usePageView("/");
+  // NL-titel alleen op de NL-homepage; /en en /fr gebruiken de vertaalde standaardtitels.
   useDocumentMeta(
-    "Ontstoppingsdienst Limburg 24/7 | Riool & Afvoer Verstopt | Riory",
-    "Ontstoppingsdienst Limburg nodig? Riory is dé ontstoppingsdienst in Limburg — 24/7 bij verstopte afvoer, gootsteen, WC of riool in Bilzen, Hasselt, Genk & Tongeren. Bel nu!",
+    lang === "nl" ? "Ontstoppingsdienst Limburg 24/7 | Riool & Afvoer Verstopt | Riory" : undefined,
+    lang === "nl"
+      ? "Ontstoppingsdienst Limburg nodig? Riory is dé ontstoppingsdienst in Limburg — 24/7 bij verstopte afvoer, gootsteen, WC of riool in Bilzen, Hasselt, Genk & Tongeren. Bel nu!"
+      : undefined,
   );
 
-  // Speakable schema + AggregateRating/Review schema voor GBP ranking
-  useEffect(() => {
-    const script = document.createElement("script");
-    script.type = "application/ld+json";
-    script.id = "jsonld-home-speakable-reviews";
-    script.textContent = JSON.stringify([
-      {
-        "@context": "https://schema.org",
-        "@type": "WebPage",
-        url: "https://www.riory.be/",
-        speakable: {
-          "@type": "SpeakableSpecification",
-          cssSelector: ["h1", ".hero-description", ".cta-phone"],
-        },
-      },
-      {
-        "@context": "https://schema.org",
-        "@type": "LocalBusiness",
-        "@id": "https://www.riory.be/#business",
-        name: "Riory BV",
-        url: "https://www.riory.be",
-        telephone: "+32472502814",
-        ...businessRatingSchema(),
-      },
-    ]);
-    document.head.appendChild(script);
-    return () => {
-      document.getElementById("jsonld-home-speakable-reviews")?.remove();
-    };
-  }, []);
+  // Speakable-schema voor de homepage; het bedrijfsblok (Plumber) staat sitebreed in <head>.
+  useJsonLd("jsonld-home-speakable", {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    url: "https://www.riory.be/",
+    about: businessRef(),
+    speakable: {
+      "@type": "SpeakableSpecification",
+      cssSelector: ["h1", ".hero-description", ".cta-phone"],
+    },
+  });
 
 
   return (

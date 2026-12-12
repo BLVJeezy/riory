@@ -1,29 +1,6 @@
+# Alle zoekmachines en AI-assistenten (zoeken én training) mogen de publieke site lezen.
+# Admin- en klantportaalpagina's zijn afgeschermd met login en een noindex-header.
 User-agent: *
-Allow: /
-Disallow: /admin
-Disallow: /admin/login
-Disallow: /unsubscribe
-
-# AI / LLM crawlers — expliciet toegelaten voor citaties en aanbevelingen
-User-agent: GPTBot
-Allow: /
-
-User-agent: ChatGPT-User
-Allow: /
-
-User-agent: ClaudeBot
-Allow: /
-
-User-agent: Claude-Web
-Allow: /
-
-User-agent: PerplexityBot
-Allow: /
-
-User-agent: Google-Extended
-Allow: /
-
-User-agent: Applebot-Extended
-Allow: /
+Disallow:
 
 Sitemap: https://www.riory.be/sitemap.xml

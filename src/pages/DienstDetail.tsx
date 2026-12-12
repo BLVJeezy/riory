@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button";
 import { ArrowLeft, CheckCircle, AlertTriangle, ArrowRight, Phone, Star, ShieldCheck, Clock } from "lucide-react";
 import { allServices } from "@/data/services";
 import { allLocations } from "@/data/locations";
-import { businessRatingSchema } from "@/data/reviews";
+import { BUSINESS, businessRef, serviceAreaNames } from "@/data/business";
+import { useJsonLd } from "@/hooks/useJsonLd";
 import { referenceCategories } from "@/data/references";
 import { useLanguage } from "@/i18n/LanguageProvider";
 import {
@@ -62,14 +63,50 @@ const DienstDetail = () => {
   usePageView(`/diensten/${slug}`);
   useDocumentMeta(localMetaTitle, localMetaDesc);
 
-  // Per-service JSON-LD (Service + FAQPage) + SEO meta — dynamisch voor elke dienst met faq.
+  // Per-dienst JSON-LD (Service + FAQPage). Komt in de geprerenderde HTML én in de browser.
+  const serviceJsonLd = (() => {
+    if (!service) return null;
+    const PAGE_URL = `https://www.riory.be${localizedPath(`/diensten/${service.slug}`)}`;
+    const serviceName = service.shortTitle || service.title;
+    const blocks: object[] = [
+      {
+        "@context": "https://schema.org",
+        "@type": "Service",
+        name: localTitle || serviceName,
+        serviceType: service.serviceType || serviceName,
+        description: service.description,
+        provider: businessRef(),
+        areaServed: serviceAreaNames().map((name) => ({ "@type": "City", name })),
+        availableChannel: {
+          "@type": "ServiceChannel",
+          serviceUrl: "https://www.riory.be/afspraak",
+          servicePhone: BUSINESS.phoneE164,
+          availableLanguage: ["nl", "fr", "en"],
+        },
+        url: PAGE_URL,
+      },
+    ];
+    if (localFaq && localFaq.length > 0) {
+      blocks.push({
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        mainEntity: localFaq.map((f) => ({
+          "@type": "Question",
+          name: f.question,
+          acceptedAnswer: { "@type": "Answer", text: f.answer },
+        })),
+      });
+    }
+    return blocks;
+  })();
+  useJsonLd(`jsonld-service-${slug}`, serviceJsonLd);
+
+  // SEO meta (robots, geo, og:image) — alleen in de browser.
   useEffect(() => {
     if (!service) return;
 
-    const PAGE_URL = `https://www.riory.be/diensten/${service.slug}`;
     const IMAGE_URL = `https://www.riory.be${service.image}`;
     const serviceName = service.shortTitle || service.title;
-    const serviceType = service.serviceType || serviceName;
     const imageAlt = `${serviceName} — Riory`;
 
     const setOrCreate = (
@@ -95,89 +132,19 @@ const DienstDetail = () => {
       setOrCreate("meta", "name", "robots", "content", "index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1"),
       setOrCreate("meta", "name", "geo.region", "content", "BE-VLI"),
       setOrCreate("meta", "name", "geo.placename", "content", "Limburg, België"),
-      setOrCreate("meta", "name", "geo.position", "content", "50.8741;5.5167"),
-      setOrCreate("meta", "name", "ICBM", "content", "50.8741, 5.5167"),
+      setOrCreate("meta", "name", "geo.position", "content", `${BUSINESS.geo.lat};${BUSINESS.geo.lng}`),
+      setOrCreate("meta", "name", "ICBM", "content", `${BUSINESS.geo.lat}, ${BUSINESS.geo.lng}`),
       setOrCreate("meta", "property", "og:type", "content", "website"),
       setOrCreate("meta", "property", "og:image", "content", IMAGE_URL),
       setOrCreate("meta", "property", "og:image:alt", "content", imageAlt),
-      setOrCreate("meta", "property", "og:url", "content", PAGE_URL),
       setOrCreate("meta", "property", "og:site_name", "content", "Riory — Sterk in Rioleringswerk"),
       setOrCreate("meta", "name", "twitter:card", "content", "summary_large_image"),
       setOrCreate("meta", "name", "twitter:image", "content", IMAGE_URL),
       setOrCreate("meta", "name", "author", "content", "Riory BV"),
       setOrCreate("meta", "name", "publisher", "content", "Riory BV"),
-      setOrCreate("link", "rel", "canonical", "href", PAGE_URL),
     ];
 
-    const blocks: object[] = [
-      {
-        "@context": "https://schema.org",
-        "@type": "Service",
-        name: serviceName,
-        serviceType,
-        description: service.description,
-        provider: {
-          "@type": "LocalBusiness",
-          name: "Riory BV",
-          telephone: "+32472502814",
-          email: "info@riory.be",
-          url: "https://www.riory.be",
-          address: {
-            "@type": "PostalAddress",
-            streetAddress: "Natveld 47",
-            postalCode: "3740",
-            addressLocality: "Bilzen-Hoeselt",
-            addressRegion: "Limburg",
-            addressCountry: "BE",
-          },
-          areaServed: ["Bilzen", "Hasselt", "Genk", "Tongeren", "Hoeselt"],
-        },
-        areaServed: [
-          { "@type": "AdministrativeArea", name: "Limburg" },
-          { "@type": "City", name: "Bilzen" },
-          { "@type": "City", name: "Hasselt" },
-          { "@type": "City", name: "Genk" },
-          { "@type": "City", name: "Tongeren" },
-          { "@type": "City", name: "Hoeselt" },
-        ],
-        availableChannel: {
-          "@type": "ServiceChannel",
-          servicePhone: "+32472502814",
-          availableLanguage: ["nl", "fr", "en"],
-        },
-        hoursAvailable: "Mo-Su 00:00-23:59",
-        url: PAGE_URL,
-      },
-      {
-        "@context": "https://schema.org",
-        "@type": "LocalBusiness",
-        "@id": "https://www.riory.be/#business",
-        name: "Riory BV",
-        url: "https://www.riory.be",
-        telephone: "+32472502814",
-        ...businessRatingSchema(),
-      },
-    ];
-
-    if (localFaq && localFaq.length > 0) {
-      blocks.push({
-        "@context": "https://schema.org",
-        "@type": "FAQPage",
-        mainEntity: localFaq.map((f) => ({
-          "@type": "Question",
-          name: f.question,
-          acceptedAnswer: { "@type": "Answer", text: f.answer },
-        })),
-      });
-    }
-
-    const script = document.createElement("script");
-    script.type = "application/ld+json";
-    script.setAttribute("data-seo-service", service.slug);
-    script.text = JSON.stringify(blocks);
-    document.head.appendChild(script);
     return () => {
-      script.remove();
       managed.forEach(({ el, created, prev }) => {
         if (created) {
           el.remove();
@@ -187,7 +154,7 @@ const DienstDetail = () => {
         }
       });
     };
-  }, [service, localFaq]);
+  }, [service]);
 
 
   if (!service) {

@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import { getLangFromPath, stripLangPrefix, type Language } from "@/i18n/config";
+import { ssrHead } from "@/lib/ssrHead";
 
 const DEFAULT_TITLES: Record<Language, string> = {
   nl: "Ontstopping & Rioolservice Limburg 24/7 | Riory Bilzen",
@@ -39,6 +40,32 @@ export const useDocumentMeta = (
   options?: { xDefaultLang?: Language },
 ) => {
   const location = useLocation();
+
+  // Prerender (build-time SSR): dezelfde waarden direct in de HTML zetten.
+  const head = ssrHead();
+  if (head) {
+    const lang = getLangFromPath(location.pathname);
+    const basePath = stripLangPrefix(location.pathname);
+    const cleanPath = location.pathname.replace(/\/+$/, "") || "/";
+    const nlUrl = `${SITE_URL}${basePath}`;
+    const enUrl = `${SITE_URL}${basePath === "/" ? "/en" : `/en${basePath}`}`;
+    const frUrl = `${SITE_URL}${basePath === "/" ? "/fr" : `/fr${basePath}`}`;
+    const xDefault =
+      options?.xDefaultLang === "fr" ? frUrl : options?.xDefaultLang === "en" ? enUrl : nlUrl;
+    head.title = title || DEFAULT_TITLES[lang];
+    head.description = description || DEFAULT_DESCRIPTIONS[lang];
+    head.canonical = `${SITE_URL}${cleanPath}`;
+    head.lang = lang === "fr" ? "fr-BE" : lang === "en" ? "en" : "nl-BE";
+    head.ogLocale = lang === "fr" ? "fr_BE" : lang === "en" ? "en_US" : "nl_BE";
+    head.alternates = [
+      { hreflang: "nl-BE", href: nlUrl },
+      { hreflang: "nl", href: nlUrl },
+      { hreflang: "fr-BE", href: frUrl },
+      { hreflang: "fr", href: frUrl },
+      { hreflang: "en", href: enUrl },
+      { hreflang: "x-default", href: xDefault },
+    ];
+  }
 
   useEffect(() => {
     const lang = getLangFromPath(location.pathname);
