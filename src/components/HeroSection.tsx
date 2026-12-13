@@ -3,6 +3,7 @@ import { Phone, Clock, Star, ShieldCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useLanguage } from "@/i18n/LanguageProvider";
+import { REVIEW_STATS } from "@/data/reviews";
 
 const HeroSection = () => {
   const { t } = useTranslation();
@@ -72,7 +73,7 @@ const HeroSection = () => {
             <div className="flex flex-nowrap gap-1.5 sm:gap-2.5 border-t border-white/10 pt-5 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
               <span className="inline-flex items-center gap-1 sm:gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-[11px] sm:text-xs md:text-sm text-white/85 shadow-[0_0_22px_rgba(255,255,255,0.05)] shrink-0">
                 <Star className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-yellow-400 text-yellow-400" />
-                4,9 · 160+ Google reviews
+                {REVIEW_STATS.ratingValue.replace(".", ",")} · {REVIEW_STATS.reviewCount} Google reviews
               </span>
               <span className="inline-flex items-center gap-1 sm:gap-1.5 rounded-full border border-primary/25 bg-primary/[0.08] px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-[11px] sm:text-xs md:text-sm text-white/85 shadow-[0_0_22px_hsl(var(--primary)/0.08)] shrink-0">
                 <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-primary" />

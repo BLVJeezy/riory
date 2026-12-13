@@ -1,3 +1,4 @@
+import { useLanguage } from "@/i18n/LanguageProvider";
 import { useState, useRef } from "react";
 import { useDocumentMeta } from "@/hooks/useDocumentMeta";
 import Navbar from "@/components/Navbar";
@@ -7,9 +8,10 @@ import { Upload, CheckCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 
 const Sollicitatie = () => {
+  const { lang } = useLanguage();
   useDocumentMeta(
-    "Werken bij Riory BV | Solliciteer online | Limburg",
-    "Wil je werken bij Riory BV in Limburg? Stuur ons een spontane sollicitatie met je CV. We zijn altijd op zoek naar gemotiveerde techniekers en chauffeurs."
+    lang === "fr" ? "Travailler chez Riory BV | Postulez en ligne | Limbourg" : lang === "en" ? "Work at Riory BV | Apply online | Limburg" : "Werken bij Riory BV | Solliciteer online | Limburg",
+    lang === "fr" ? "Vous souhaitez travailler chez Riory BV au Limbourg ? Envoyez-nous une candidature spontanée avec votre CV. Nous recherchons toujours des techniciens et chauffeurs motivés." : lang === "en" ? "Want to work at Riory BV in Limburg? Send us an open application with your CV. We are always looking for motivated technicians and drivers." : "Wil je werken bij Riory BV in Limburg? Stuur ons een spontane sollicitatie met je CV. We zijn altijd op zoek naar gemotiveerde techniekers en chauffeurs.",
   );
 
   const [voornaam, setVoornaam] = useState("");

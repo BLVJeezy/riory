@@ -1,3 +1,4 @@
+import { useLanguage } from "@/i18n/LanguageProvider";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
@@ -8,7 +9,11 @@ import { useDocumentMeta } from "@/hooks/useDocumentMeta";
 
 const DataProtection = () => {
   usePageView("/data-protection");
-  useDocumentMeta("Data Protection Notice | Riory", "Data protection notice van Riory bv conform de GDPR-wetgeving.");
+  const { lang } = useLanguage();
+  useDocumentMeta(
+    lang === "fr" ? "Avis sur la protection des données | Riory" : lang === "en" ? "Data Protection Notice | Riory" : "Data Protection Notice | Riory",
+    lang === "fr" ? "Avis sur la protection des données de Riory bv conformément au RGPD." : lang === "en" ? "Data protection notice of Riory bv in accordance with the GDPR." : "Data protection notice van Riory bv conform de GDPR-wetgeving.",
+  );
 
   return (
     <>

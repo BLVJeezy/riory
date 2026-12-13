@@ -1,3 +1,4 @@
+import { useLanguage } from "@/i18n/LanguageProvider";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
@@ -8,9 +9,10 @@ import { useDocumentMeta } from "@/hooks/useDocumentMeta";
 
 const PrivacyPolicy = () => {
   usePageView("/privacy-policy");
+  const { lang } = useLanguage();
   useDocumentMeta(
-    "Privacybeleid | Riory",
-    "Lees het privacybeleid van Riory bv en hoe wij omgaan met uw persoonsgegevens."
+    lang === "fr" ? "Politique de confidentialité | Riory" : lang === "en" ? "Privacy Policy | Riory" : "Privacybeleid | Riory",
+    lang === "fr" ? "Consultez la politique de confidentialité de Riory bv et la manière dont nous traitons vos données personnelles." : lang === "en" ? "Read the privacy policy of Riory bv and how we handle your personal data." : "Lees het privacybeleid van Riory bv en hoe wij omgaan met uw persoonsgegevens.",
   );
 
   return (

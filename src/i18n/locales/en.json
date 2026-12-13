@@ -17,7 +17,7 @@
   "hero": {
     "badge": "24/7 available for emergencies",
     "title": "NEED UNBLOCKING SERVICE IN BILZEN, GENK, HASSELT, TONGEREN?\nWE ARE THERE 24/7",
-    "description": "\n➤ From Bilzen to Hasselt, Genk to Tongeren.\u00a0\n➤ On site within 2h,\n➤ fixed prices, no surprises.",
+    "description": "\n➤ From Bilzen to Hasselt, Genk to Tongeren. \n➤ On site within 2h,\n➤ fixed prices, no surprises.",
     "customers": "500+ customers",
     "insured": "Insured",
     "ctaAppointment": "book an appointment",
@@ -1050,5 +1050,13 @@
         }
       }
     }
+  },
+  "articlesPage": {
+    "metaTitle": "Articles & Tips on Drains and Sewers | Riory BV",
+    "metaDescription": "Practical tips and advice on drain unblocking, septic tanks, camera inspection and more. All Riory articles in one place."
+  },
+  "commonProblems": {
+    "metaTitle": "Common Drain Problems in Limburg | Riory BV",
+    "metaDescription": "Blockage, leak or bad smell? Riory solves common sewer and drain problems — 24/7 throughout Limburg."
   }
 }

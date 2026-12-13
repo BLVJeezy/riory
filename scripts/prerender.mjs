@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dist = path.join(root, "dist");
 const ssr = await import(pathToFileURL(path.join(root, "dist-ssr", "entry-server.js")).href);
-const { SITE_URL, BUSINESS } = ssr;
+const { SITE_URL, BUSINESS, LASTMOD_TOKEN, LASTMOD_TEXT_TOKEN } = ssr;
 
 const LANGS = ["nl", "en", "fr"];
 const BEHEER_URL = "https://solyn22.lovable.app/api/public/beheer?a=content&site=riory";
@@ -138,13 +138,25 @@ for (const base of basePaths) {
     }
     let rootHtml = appHtml;
     if (applyBeheer) rootHtml = (await applyBeheer(`<!doctype html><html><body><div id="root">${appHtml}</div></body></html>`, `${SITE_URL}${url}`)) ?? appHtml;
-    const page = fillTemplate(head, rootHtml, { isHome: base === "/" });
-    const file = outFile(url);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, page);
+    // Hash op de inhoud mét de datum-placeholder, zodat de datum zelf de hash niet verandert.
     const hash = crypto.createHash("sha1").update(rootHtml + head.title + head.description).digest("hex").slice(0, 16);
     const prev = prevHashes[url];
     hashes[url] = { h: hash, d: prev && prev.h === hash ? prev.d : today };
+    const lastmod = hashes[url].d;
+    const usesLastmod = rootHtml.includes(LASTMOD_TOKEN);
+    if (usesLastmod) {
+      rootHtml = rootHtml
+        .replaceAll(LASTMOD_TEXT_TOKEN, ssr.formatLastmod(lastmod, lang))
+        .replaceAll(LASTMOD_TOKEN, lastmod);
+    }
+    let page = fillTemplate(head, rootHtml, { isHome: base === "/" });
+    if (usesLastmod) {
+      const cleanUrl = url.replace(/\/+$/, "") || "/";
+      page = page.replace("</head>", `<meta name="riory:lastmod" data-path="${cleanUrl}" content="${lastmod}" />\n</head>`);
+    }
+    const file = outFile(url);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, page);
     written.push({ url, base, lang });
   }
 }
@@ -223,6 +235,6 @@ ${ssr.allLocations.map((l) => `- [${t(l.city)}](${SITE_URL}/regio/${l.slug})`).j
 fs.writeFileSync(path.join(dist, "llms.txt"), llms);
 
 // ---------- controle ----------
-const leftover = fs.readdirSync(dist).length && written.filter(({ url }) => fs.readFileSync(outFile(url), "utf8").includes("{{"));
+const leftover = fs.readdirSync(dist).length && written.filter(({ url }) => (() => { const h = fs.readFileSync(outFile(url), "utf8"); return h.includes("{{") || h.includes("__RIORY_"); })());
 if (leftover.length) throw new Error(`[prerender] placeholders in ${leftover.map((w) => w.url).join(", ")}`);
 console.log(`[prerender] ${written.length} pagina's, 404.html, app-shell.html, sitemap.xml (${sitemapEntries.length} URL's), llms.txt`);

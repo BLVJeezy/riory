@@ -1,3 +1,4 @@
+import { useLanguage } from "@/i18n/LanguageProvider";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
@@ -278,9 +279,10 @@ export const AlgemeneVoorwaardenInhoud = () => (
 
 const AlgemeneVoorwaarden = () => {
   usePageView("/algemene-voorwaarden");
+  const { lang } = useLanguage();
   useDocumentMeta(
-    "Algemene Voorwaarden | Riory",
-    "Raadpleeg de algemene voorwaarden van Riory bv voor onze diensten en werkzaamheden.",
+    lang === "fr" ? "Conditions générales | Riory" : lang === "en" ? "Terms and Conditions | Riory" : "Algemene Voorwaarden | Riory",
+    lang === "fr" ? "Consultez les conditions générales de Riory bv pour nos services et travaux." : lang === "en" ? "Read the general terms and conditions of Riory bv for our services and work." : "Raadpleeg de algemene voorwaarden van Riory bv voor onze diensten en werkzaamheden.",
   );
 
   return (

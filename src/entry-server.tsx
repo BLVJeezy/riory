@@ -13,6 +13,7 @@ export { allArticles } from "./data/articles";
 export { referenceCategories } from "./data/references";
 export { BUSINESS, SITE_URL, serviceAreaNames, reviewSummary } from "./data/business";
 export { REVIEW_STATS } from "./data/reviews";
+export { LASTMOD_TOKEN, LASTMOD_TEXT_TOKEN, formatLastmod } from "./components/LastUpdated";
 
 export const businessJsonLd = () => safeJson(businessSchema());
 

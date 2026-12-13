@@ -1,3 +1,4 @@
+import { useLanguage } from "@/i18n/LanguageProvider";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
@@ -8,7 +9,11 @@ import { useDocumentMeta } from "@/hooks/useDocumentMeta";
 
 const Gebruiksvoorwaarden = () => {
   usePageView("/gebruiksvoorwaarden");
-  useDocumentMeta("Gebruiksvoorwaarden | Riory", "Lees de gebruiksvoorwaarden van de website van Riory bv.");
+  const { lang } = useLanguage();
+  useDocumentMeta(
+    lang === "fr" ? "Conditions d'utilisation | Riory" : lang === "en" ? "Terms of Use | Riory" : "Gebruiksvoorwaarden | Riory",
+    lang === "fr" ? "Consultez les conditions d'utilisation du site web de Riory bv." : lang === "en" ? "Read the terms of use of the Riory bv website." : "Lees de gebruiksvoorwaarden van de website van Riory bv.",
+  );
 
   return (
     <>

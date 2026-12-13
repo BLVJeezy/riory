@@ -12,6 +12,7 @@ import { allServices } from "@/data/services";
 import { allLocations } from "@/data/locations";
 import { BUSINESS, businessRef, serviceAreaNames } from "@/data/business";
 import { useJsonLd } from "@/hooks/useJsonLd";
+import LastUpdated from "@/components/LastUpdated";
 import { referenceCategories } from "@/data/references";
 import { useLanguage } from "@/i18n/LanguageProvider";
 import {
@@ -231,6 +232,7 @@ const DienstDetail = () => {
           </div>
 
           <div className="max-w-3xl mx-auto">
+            <LastUpdated />
             <p className="text-lg text-muted-foreground font-body leading-relaxed mb-10">
               {localLong}
             </p>

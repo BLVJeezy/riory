@@ -1,3 +1,4 @@
+import { useLanguage } from "@/i18n/LanguageProvider";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
@@ -8,9 +9,10 @@ import { useDocumentMeta } from "@/hooks/useDocumentMeta";
 
 const CookiePolicy = () => {
   usePageView("/cookie-policy");
+  const { lang } = useLanguage();
   useDocumentMeta(
-    "Privacy & Cookiebeleid | Riory",
-    "Lees het cookiebeleid van Riory bv en hoe wij cookies en vergelijkbare technieken gebruiken."
+    lang === "fr" ? "Politique de confidentialité et de cookies | Riory" : lang === "en" ? "Privacy & Cookie Policy | Riory" : "Privacy & Cookiebeleid | Riory",
+    lang === "fr" ? "Consultez la politique de cookies de Riory bv et la manière dont nous utilisons les cookies et technologies similaires." : lang === "en" ? "Read the cookie policy of Riory bv and how we use cookies and similar technologies." : "Lees het cookiebeleid van Riory bv en hoe wij cookies en vergelijkbare technieken gebruiken.",
   );
 
   return (
