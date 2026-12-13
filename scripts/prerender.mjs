@@ -60,6 +60,11 @@ try {
   console.warn("[prerender] beheer-inhoud niet opgehaald:", e.message);
 }
 const localContent = fs.readFileSync(path.join(dist, "site-content.js"), "utf8");
+// Vingerafdruk van de beheer-inhoud in deze build (gebruikt door /api/rebuild).
+fs.writeFileSync(
+  path.join(dist, "beheer-hash.txt"),
+  beheerScript ? crypto.createHash("sha256").update(beheerScript).digest("hex") : "onbekend",
+);
 const hasBeheerChanges = /SITE_CONTENT/.test(beheerScript) || !/=\s*\{\s*\}\s*;?\s*$/.test(localContent.trim());
 let applyBeheer = null;
 if (hasBeheerChanges) {

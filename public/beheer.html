@@ -426,6 +426,11 @@ h1,h2,h3{font-weight:600;margin:0;letter-spacing:-.01em}
   function norm(d) { d = d && typeof d === 'object' ? d : {}; d.text = d.text || {}; d.img = d.img || {}; d.contact = d.contact && typeof d.contact === 'object' && !Array.isArray(d.contact) ? d.contact : {}; d.style = d.style && typeof d.style === 'object' ? d.style : {}; d.style.el = d.style.el && typeof d.style.el === 'object' ? d.style.el : {}; return d; }
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function load() { try { var d = JSON.parse(localStorage.getItem(KEY) || 'null'); if (d) return norm(d); } catch (e) {} return norm(clone(published)); }
+  /* Na publiceren: de site laat zichzelf opnieuw bouwen, zodat Google en AI-assistenten
+     de nieuwe tekst ook zonder JavaScript zien. Na 40 s, want de inhoud staat pas na ±30 s overal. */
+  function rebuildSite() {
+    setTimeout(function () { fetch('/api/rebuild', { method: 'POST', keepalive: true }).catch(function () {}); }, 40000);
+  }
   function call(action, data) {
     return fetch(API + '?a=' + action + '&site=' + encodeURIComponent(CFG.slug), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ site: CFG.slug, code: code }, data || {})) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.error || 'Er ging iets mis.'); e.setup = j.setup; throw e; } return j; }); });
@@ -837,7 +842,7 @@ h1,h2,h3{font-weight:600;margin:0;letter-spacing:-.01em}
     var chain = Promise.resolve();
     keys.forEach(function (k) { chain = chain.then(function () { return call('upload', { dataUrl: draft.img[k] }).then(function (j) { draft.img[k] = j.url; }); }); });
     chain.then(function () { save(); push(); return call('publish', { content: { text: draft.text, img: draft.img, contact: draft.contact, style: draft.style } }); })
-      .then(function () { published = norm(clone(draft)); save(); counts(); history(); toast('Gepubliceerd! Binnen een halve minuut staat het online.'); })
+      .then(function () { published = norm(clone(draft)); save(); counts(); history(); toast('Gepubliceerd! Binnen een halve minuut staat het online.'); rebuildSite(); })
       .catch(function (e) { $('#pubErr').textContent = e.message; if (e.setup) { store = false; pubState(); } })
       .then(function () { btn.lastChild.textContent = label; counts(); });
   });
