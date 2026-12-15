@@ -253,12 +253,14 @@ function SetPasswordView({ token, onDone }: { token: string; onDone: () => void 
 }
 
 function LoginView({ initialError, onLoggedIn }: { initialError: string; onLoggedIn: () => void }) {
-  const [mode, setMode] = useState<"password" | "link" | "forgot">("password");
-  // Links in Riory mails carry ?email=… so the customer's own address is already filled in.
-  const [email, setEmail] = useState(() => {
-    const fromLink = new URLSearchParams(window.location.search).get("email") ?? "";
-    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fromLink) ? fromLink.trim().toLowerCase() : "";
+  // Links in Riory mails carry ?email=…: the customer's address is filled in and the
+  // "inloglink" tab is open, so one tap on "Stuur mij een inloglink" is enough.
+  const [emailFromLink] = useState(() => {
+    const fromLink = (new URLSearchParams(window.location.search).get("email") ?? "").trim().toLowerCase();
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fromLink) ? fromLink : "";
   });
+  const [mode, setMode] = useState<"password" | "link" | "forgot">(emailFromLink ? "link" : "password");
+  const [email, setEmail] = useState(emailFromLink);
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [sent, setSent] = useState<"" | "link" | "reset">("");
