@@ -1876,8 +1876,9 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
     setSubmitting(true);
     try {
       const fullDescription = extra ? `${extra}\n\n${description}` : description;
-      const preferredWindow =
-        [
+      const preferredWindow = urgent
+        ? undefined
+        : [
           prefDate ? format(prefDate, "EEEE d MMMM", { locale: nl }) : "",
           prefPart && prefPart !== "maakt niet uit" ? prefPart : "",
         ]
@@ -2542,6 +2543,12 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
   // Same steps as the appointment form on the homepage, minus customer type and contact details.
   const STEP_LABELS = ["Dienst", "Voorwaarden", "Urgentie", "Omschrijving", "Moment", "Afronden"];
   const LAST_STEP = STEP_LABELS.length - 1;
+  // With "dringend" there is no "Wanneer past het u?" step: Riory calls to set the hour.
+  const MOMENT_STEP = 4;
+  const visibleSteps = STEP_LABELS.map((_, i) => i).filter((i) => !(urgent && i === MOMENT_STEP));
+  const stepPos = Math.max(0, visibleSteps.indexOf(step));
+  const nextVisible = (from: number) => visibleSteps.find((i) => i > from) ?? LAST_STEP;
+  const prevVisible = (from: number) => [...visibleSteps].reverse().find((i) => i < from) ?? 0;
   const stepError = (s: number): string | null => {
     if (s === 0 && !service) return "Kies een dienst.";
     if (s === 1 && !termsAccepted) return "Ga akkoord met de algemene voorwaarden om verder te gaan.";
@@ -2563,7 +2570,7 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
   const nextStep = () => {
     const err = stepError(step);
     if (err) return toast.error(err);
-    goStep(step + 1);
+    goStep(nextVisible(step));
   };
   const submitWizard = () => {
     for (let s = 0; s <= LAST_STEP; s++) {
@@ -2586,6 +2593,10 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
   const pickUrgent = (v: boolean) => {
     setUrgent(v);
     setUrgentPicked(v);
+    if (v) {
+      setPrefDate(undefined);
+      setPrefPart("");
+    }
   };
   const projects = data.projects ?? [];
   const summaryRows: [string, string, number][] = [
@@ -2594,13 +2605,15 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
     ...(service === "regenput" && regenputSize ? [["Regenput", regenputSize, 2] as [string, string, number]] : []),
     ...(service === "dakgoot" && dakgootTotal ? [["Dakgoot", `${dakgootTotal} m`, 2] as [string, string, number]] : []),
     ["Omschrijving", description.trim() + (photos.length ? ` · ${photos.length} foto${photos.length > 1 ? "'s" : ""}` : ""), 3],
-    [
-      "Moment",
-      urgent
-        ? "Zo snel mogelijk"
-        : [prefDate ? format(prefDate, "EEEE d MMMM", { locale: nl }) : "", prefPart && prefPart !== "maakt niet uit" ? prefPart : ""].filter(Boolean).join(" · ") || "Geen voorkeur",
-      4,
-    ],
+    ...(urgent
+      ? []
+      : [
+          [
+            "Moment",
+            [prefDate ? format(prefDate, "EEEE d MMMM", { locale: nl }) : "", prefPart && prefPart !== "maakt niet uit" ? prefPart : ""].filter(Boolean).join(" · ") || "Geen voorkeur",
+            MOMENT_STEP,
+          ] as [string, string, number],
+        ]),
   ];
 
   const renderStep = () => {
@@ -2893,15 +2906,15 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
         <div className="mb-6 sm:mb-8">
           <div className="sm:hidden">
             <p className="mb-2 font-heading text-xs font-semibold uppercase tracking-wider text-primary">
-              Stap {step + 1}/{STEP_LABELS.length}: {STEP_LABELS[step]}
+              Stap {stepPos + 1}/{visibleSteps.length}: {STEP_LABELS[step]}
             </p>
             <div className="h-2 w-full overflow-hidden rounded-full bg-gray-100">
-              <div className="h-full rounded-full bg-primary transition-all duration-300" style={{ width: `${((step + 1) / STEP_LABELS.length) * 100}%` }} />
+              <div className="h-full rounded-full bg-primary transition-all duration-300" style={{ width: `${((stepPos + 1) / visibleSteps.length) * 100}%` }} />
             </div>
           </div>
           <div className="hidden items-center justify-between sm:flex">
-            {STEP_LABELS.map((label, i) => (
-              <div key={label} className="flex flex-1 items-center last:flex-none">
+            {visibleSteps.map((i, pos) => (
+              <div key={STEP_LABELS[i]} className="flex flex-1 items-center last:flex-none">
                 <div className="flex flex-col items-center">
                   <div
                     className={cn(
@@ -2909,13 +2922,13 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
                       i < step ? "bg-primary text-white" : i === step ? "bg-primary text-white ring-4 ring-primary/20" : "bg-gray-100 text-gray-500",
                     )}
                   >
-                    {i < step ? <CheckCircle2 className="h-4 w-4" /> : i + 1}
+                    {i < step ? <CheckCircle2 className="h-4 w-4" /> : pos + 1}
                   </div>
                   <span className={cn("mt-1 whitespace-nowrap font-heading text-[10px] font-semibold uppercase tracking-wider", i <= step ? "text-primary" : "text-gray-400")}>
-                    {label}
+                    {STEP_LABELS[i]}
                   </span>
                 </div>
-                {i < STEP_LABELS.length - 1 && <div className={cn("mx-1 mb-4 h-0.5 flex-1", i < step ? "bg-primary" : "bg-gray-200")} />}
+                {pos < visibleSteps.length - 1 && <div className={cn("mx-1 mb-4 h-0.5 flex-1", i < step ? "bg-primary" : "bg-gray-200")} />}
               </div>
             ))}
           </div>
@@ -2924,7 +2937,7 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
         <div className="min-h-[280px]">{renderStep()}</div>
 
         <div className="mt-6 flex justify-between gap-3 border-t pt-4 sm:mt-8 sm:pt-6">
-          <Button type="button" variant="outline" className="h-11 shrink-0 gap-1.5 px-3" disabled={step === 0} onClick={() => goStep(step - 1)}>
+          <Button type="button" variant="outline" className="h-11 shrink-0 gap-1.5 px-3" disabled={step === 0} onClick={() => goStep(prevVisible(step))}>
             <ArrowLeft className="h-4 w-4" /> Vorige
           </Button>
           {step < LAST_STEP ? (
