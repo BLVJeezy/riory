@@ -311,7 +311,11 @@ export async function sendPortalAppointmentMails(args: {
       templateName: "afspraak-confirmation",
       recipientEmail: args.accountEmail,
       idempotencyKey: `portal-afspraak-confirm-${args.requestId}`,
-      templateData: { ...data, voornaam: isCompany ? undefined : voornaam || undefined },
+      templateData: {
+        ...data,
+        voornaam: isCompany ? undefined : voornaam || undefined,
+        portalEmail: args.accountEmail,
+      },
     }),
   ]);
 }
