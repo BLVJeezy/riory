@@ -51,7 +51,7 @@ const AfspraakConfirmation = ({ voornaam, dienst, urgent, portalEmail, ...rest }
                 Bekijk je afspraken, werkbonnen en facturen op één plek. Je account is gekoppeld aan
                 dit e-mailadres: <strong>{portalEmail}</strong>
               </Text>
-              <Button href={PORTAL_URL} style={portalButton}>
+              <Button href={`${PORTAL_URL}?email=${encodeURIComponent(portalEmail)}`} style={portalButton}>
                 Inloggen op het klantenportaal
               </Button>
             </Section>

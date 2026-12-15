@@ -254,7 +254,11 @@ function SetPasswordView({ token, onDone }: { token: string; onDone: () => void 
 
 function LoginView({ initialError, onLoggedIn }: { initialError: string; onLoggedIn: () => void }) {
   const [mode, setMode] = useState<"password" | "link" | "forgot">("password");
-  const [email, setEmail] = useState("");
+  // Links in Riory mails carry ?email=… so the customer's own address is already filled in.
+  const [email, setEmail] = useState(() => {
+    const fromLink = new URLSearchParams(window.location.search).get("email") ?? "";
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fromLink) ? fromLink.trim().toLowerCase() : "";
+  });
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [sent, setSent] = useState<"" | "link" | "reset">("");
