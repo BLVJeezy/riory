@@ -568,3 +568,35 @@ export function groupProjects<T extends { projectName: string | null; address: s
   }
   return [...groups.values()];
 }
+
+/** Unblocking services: a regular request is planned within 72 hours, an urgent one within 24. */
+export const ONTSTOPPING_SERVICES: readonly string[] = ["wc", "afvoer", "riool"];
+
+export type ClosedDay = { day: string; reason: string | null };
+
+/** Days Riory is closed (holidays, leave): customers cannot pick them in the portal. */
+export async function loadClosedDays(): Promise<ClosedDay[]> {
+  const { supabase } = await import("@/integrations/supabase/client");
+  const today = new Date().toISOString().slice(0, 10);
+  const { data, error } = await (supabase as any)
+    .from("portal_closed_days")
+    .select("day, reason")
+    .gte("day", today)
+    .order("day");
+  if (error) throw new Error(error.message);
+  return (data ?? []) as ClosedDay[];
+}
+
+export async function addClosedDay(day: string, reason: string): Promise<void> {
+  const { supabase } = await import("@/integrations/supabase/client");
+  const { error } = await (supabase as any)
+    .from("portal_closed_days")
+    .upsert({ day, reason: reason.trim() || null });
+  if (error) throw new Error(error.message);
+}
+
+export async function removeClosedDay(day: string): Promise<void> {
+  const { supabase } = await import("@/integrations/supabase/client");
+  const { error } = await (supabase as any).from("portal_closed_days").delete().eq("day", day);
+  if (error) throw new Error(error.message);
+}

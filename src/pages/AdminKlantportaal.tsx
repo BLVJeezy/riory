@@ -1,10 +1,20 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, LoaderCircle } from "lucide-react";
+import { ArrowLeft, LoaderCircle, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/hooks/useAuth";
-import { loadPortalAdminStats, savePortalAutomations, type PortalAdminStats } from "@/lib/klantportaal";
+import {
+  addClosedDay,
+  loadClosedDays,
+  loadPortalAdminStats,
+  removeClosedDay,
+  savePortalAutomations,
+  type ClosedDay,
+  type PortalAdminStats,
+} from "@/lib/klantportaal";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 const TILES: { key: string; label: string }[] = [
   { key: "login", label: "Logins" },
@@ -40,6 +50,98 @@ const SWITCHES: { key: keyof PortalAdminStats["automations"]; title: string; tex
 function when(v: string | null) {
   if (!v) return "nog niet";
   return new Date(v).toLocaleString("nl-BE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Brussels" });
+}
+
+/** Holidays and closing days: customers cannot pick these days in the portal calendar. */
+function ClosedDaysPanel() {
+  const [days, setDays] = useState<ClosedDay[] | null>(null);
+  const [day, setDay] = useState("");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const reload = () =>
+    loadClosedDays()
+      .then(setDays)
+      .catch((e) => {
+        setDays([]);
+        toast.error(e instanceof Error ? e.message : "Gesloten dagen laden mislukt.");
+      });
+  useEffect(() => {
+    void reload();
+  }, []);
+  async function add(e: React.FormEvent) {
+    e.preventDefault();
+    if (!day) return toast.error("Kies een dag.");
+    setBusy(true);
+    try {
+      await addClosedDay(day, reason);
+      setDay("");
+      setReason("");
+      await reload();
+      toast.success("Dag geblokkeerd.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Opslaan mislukt.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function remove(d: string) {
+    setBusy(true);
+    try {
+      await removeClosedDay(d);
+      await reload();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Verwijderen mislukt.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section>
+      <h2 className="font-heading text-lg font-bold">Gesloten dagen</h2>
+      <p className="text-sm text-muted-foreground">
+        Vakantie, feestdagen of verlof. Klanten kunnen deze dagen niet kiezen bij een nieuwe afspraak. Weekends zijn
+        altijd dicht.
+      </p>
+      <form onSubmit={add} className="mt-3 flex flex-col gap-2 sm:flex-row">
+        <Input type="date" value={day} onChange={(e) => setDay(e.target.value)} className="h-10 sm:w-44" aria-label="Dag" />
+        <Input
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          placeholder="Reden (bv. Kerstverlof)"
+          className="h-10 flex-1"
+          aria-label="Reden"
+        />
+        <Button type="submit" className="h-10" disabled={busy}>
+          Dag blokkeren
+        </Button>
+      </form>
+      <div className="mt-3 divide-y rounded-md border border-border bg-background text-sm">
+        {days === null ? (
+          <p className="px-4 py-3 text-muted-foreground">Laden…</p>
+        ) : days.length ? (
+          days.map((d) => (
+            <div key={d.day} className="flex items-center justify-between gap-3 px-4 py-2.5">
+              <span>
+                {new Date(`${d.day}T12:00:00`).toLocaleDateString("nl-BE", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
+                {d.reason && <span className="text-muted-foreground"> · {d.reason}</span>}
+              </span>
+              <button
+                type="button"
+                onClick={() => void remove(d.day)}
+                disabled={busy}
+                className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-red-600"
+                aria-label="Dag weer openzetten"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
+          ))
+        ) : (
+          <p className="px-4 py-3 text-muted-foreground">Geen gesloten dagen gepland.</p>
+        )}
+      </div>
+    </section>
+  );
 }
 
 const AdminKlantportaal = () => {
@@ -94,6 +196,10 @@ const AdminKlantportaal = () => {
         <p className="mb-6 font-body text-sm text-muted-foreground">
           Gebruik van riory.be/klantportaal en de automatische mails naar klanten.
         </p>
+
+        <div className="mb-8">
+          <ClosedDaysPanel />
+        </div>
 
         {error && <p className="mb-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         {!stats && !error && (

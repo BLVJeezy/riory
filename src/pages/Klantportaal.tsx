@@ -78,6 +78,8 @@ import {
   reportProblem,
   fetchPayment,
   loadVaultPhotos,
+  loadClosedDays,
+  ONTSTOPPING_SERVICES,
   whatsappUrl,
   type PortalPhoto,
   compressPhoto,
@@ -250,6 +252,15 @@ function SetPasswordView({ token, onDone }: { token: string; onDone: () => void 
       </form>
     </div>
   );
+}
+
+/** Earliest day a customer can pick: the next working day (Riory plans Monday to Friday). */
+function firstBookableDay(): Date {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  do d.setDate(d.getDate() + 1);
+  while (d.getDay() === 0 || d.getDay() === 6);
+  return d;
 }
 
 function LoginView({ initialError, onLoggedIn }: { initialError: string; onLoggedIn: () => void }) {
@@ -1725,6 +1736,17 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
   const [quoteId, setQuoteId] = useState<string | null>(null);
   const [apptId, setApptId] = useState<string | null>(null);
   const [prefDate, setPrefDate] = useState<Date | undefined>(undefined);
+  // Holidays and closing days that Riory blocks on riory.be/admin/klantportaal.
+  const [closedDays, setClosedDays] = useState<Date[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    loadClosedDays()
+      .then((days) => !cancelled && setClosedDays(days.map((d) => new Date(`${d.day}T12:00:00`))))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [regenput, setRegenput] = useState("");
   const [regenputOther, setRegenputOther] = useState("");
@@ -1878,12 +1900,9 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
       const fullDescription = extra ? `${extra}\n\n${description}` : description;
       const preferredWindow = urgent
         ? undefined
-        : [
-          prefDate ? format(prefDate, "EEEE d MMMM", { locale: nl }) : "",
-          prefPart && prefPart !== "maakt niet uit" ? prefPart : "",
-        ]
-          .filter(Boolean)
-          .join(" · ") || undefined;
+        : prefDate
+          ? format(prefDate, "EEEE d MMMM", { locale: nl })
+          : undefined;
       const created = await requestAppointment({
         description: fullDescription,
         preferredWindow,
@@ -2610,7 +2629,7 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
       : [
           [
             "Moment",
-            [prefDate ? format(prefDate, "EEEE d MMMM", { locale: nl }) : "", prefPart && prefPart !== "maakt niet uit" ? prefPart : ""].filter(Boolean).join(" · ") || "Geen voorkeur",
+            prefDate ? format(prefDate, "EEEE d MMMM", { locale: nl }) : "Geen voorkeur",
             MOMENT_STEP,
           ] as [string, string, number],
         ]),
@@ -2716,7 +2735,7 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
                   onClick={() => pickUrgent(false)}
                   icon={<CheckCircle2 className="h-4 w-4" />}
                   label="Nee"
-                  description="Gewone planning"
+                  description={ONTSTOPPING_SERVICES.includes(service) ? "Binnen 72u ter plaatse" : "Gewone planning"}
                 />
               </div>
               {urgentPicked === true && (
@@ -2795,7 +2814,10 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
           </div>
         ) : (
           <div className="space-y-4">
-            <StepHead title="Wanneer past het u?" sub="Een voorkeur is genoeg. Riory bevestigt het exacte uur." />
+            <StepHead
+              title="Welke dag past u?"
+              sub="Riory werkt elke werkdag tussen 8 en 16 uur. Wij bellen u om het exacte uur af te spreken."
+            />
             <div className="grid gap-4 sm:grid-cols-[auto_1fr] sm:items-start">
               <Calendar
                 mode="single"
@@ -2803,22 +2825,16 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
                 weekStartsOn={1}
                 selected={prefDate}
                 onSelect={setPrefDate}
-                disabled={[{ before: new Date() }, { dayOfWeek: [0] }]}
+                disabled={[{ before: firstBookableDay() }, { dayOfWeek: [0, 6] }, ...closedDays]}
                 className="mx-auto rounded-lg border p-2"
               />
               <div className="space-y-2">
                 <p className="text-sm font-semibold text-gray-900">{prefDate ? format(prefDate, "EEEE d MMMM", { locale: nl }) : "Nog geen dag gekozen"}</p>
-                <div className="grid grid-cols-1 gap-2">
-                  {(
-                    [
-                      ["voormiddag", "Voormiddag", <Sunrise key="a" className="h-4 w-4" />],
-                      ["namiddag", "Namiddag", <Sunset key="b" className="h-4 w-4" />],
-                      ["maakt niet uit", "Maakt niet uit", <Clock key="c" className="h-4 w-4" />],
-                    ] as const
-                  ).map(([key, label, icon]) => (
-                    <OptionCard key={key} selected={prefPart === key} onClick={() => setPrefPart(prefPart === key ? "" : key)} icon={icon} label={label} />
-                  ))}
-                </div>
+                <p className="text-sm text-gray-500">
+                  {ONTSTOPPING_SERVICES.includes(service)
+                    ? "Een gewone ontstopping plannen wij binnen 72 uur in."
+                    : "Een voorkeur is genoeg. Kiest u geen dag, dan stellen wij er een voor."}
+                </p>
               </div>
             </div>
           </div>
