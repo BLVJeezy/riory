@@ -1795,6 +1795,13 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
   const [worksiteHouseNumber, setWorksiteHouseNumber] = useState("");
   const [worksitePostalCode, setWorksitePostalCode] = useState("");
   const [worksiteCity, setWorksiteCity] = useState("");
+  // Syndici, companies and schools with several buildings: name of a new building/VME and
+  // the contact person on site, remembered per address on this device.
+  const [newSiteName, setNewSiteName] = useState("");
+  const [siteContactName, setSiteContactName] = useState("");
+  const [siteContactPhone, setSiteContactPhone] = useState("");
+  const [rememberContact, setRememberContact] = useState(true);
+  const [addressQuery, setAddressQuery] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [service, setService] = useState(() => {
     const want = new URLSearchParams(location.search).get("dienst");
@@ -1897,7 +1904,18 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
     }
     setSubmitting(true);
     try {
-      const fullDescription = extra ? `${extra}\n\n${description}` : description;
+      const contactLine = [siteContactName.trim(), siteContactPhone.trim()].filter(Boolean).join(" · ");
+      const fullDescription =
+        (extra ? `${extra}\n\n${description}` : description) + (contactLine ? `\nContactpersoon ter plaatse: ${contactLine}` : "");
+      if (contactLine) {
+        try {
+          if (rememberContact)
+            localStorage.setItem(contactKey(), JSON.stringify({ name: siteContactName.trim(), phone: siteContactPhone.trim() }));
+          else localStorage.removeItem(contactKey());
+        } catch {
+          /* storage not available */
+        }
+      }
       const preferredWindow = urgent
         ? undefined
         : prefDate
@@ -1917,6 +1935,7 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
         worksiteHouseNumber: worksiteDifferent ? worksiteHouseNumber : undefined,
         worksitePostalCode: worksiteDifferent ? worksitePostalCode : undefined,
         worksiteCity: worksiteDifferent ? worksiteCity : undefined,
+        projectName: worksiteDifferent && newSiteName.trim() ? newSiteName.trim() : undefined,
       });
       if (created?.id) {
         const pickedProject =
@@ -1930,7 +1949,11 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
           description: fullDescription,
           preferredWindow,
           phone: contactPhone || undefined,
-          project: pickedProject,
+          project:
+            pickedProject ??
+            (worksiteDifferent && newSiteName.trim()
+              ? { id: "", customerId: "", name: newSiteName.trim(), reference: null, address: null }
+              : null),
           worksite: worksiteDifferent
             ? { street: worksiteStreet, houseNumber: worksiteHouseNumber, postalCode: worksitePostalCode, city: worksiteCity }
             : null,
@@ -1952,6 +1975,10 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
       setWorksiteHouseNumber("");
       setWorksitePostalCode("");
       setWorksiteCity("");
+      setNewSiteName("");
+      setSiteContactName("");
+      setSiteContactPhone("");
+      setAddressQuery("");
       setProjectId("");
       setStep(0);
       setUrgentPicked(null);
@@ -1967,14 +1994,27 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
 
   // Same address on several customer records: show it once.
   const addressOptions = (() => {
-    const seen = new Map<string, { id: string; label: string }>();
+    const seen = new Map<string, { id: string; label: string; name: string }>();
     for (const c of data.customers) {
       const label = `${[c.street, c.house_number].filter(Boolean).join(" ") || c.name}${c.city ? `, ${c.city}` : ""}`;
       const key = label.trim().toLowerCase();
-      if (!seen.has(key)) seen.set(key, { id: c.id, label });
+      if (!seen.has(key)) seen.set(key, { id: c.id, label, name: c.name });
     }
     return [...seen.values()];
   })();
+  const contactKey = () =>
+    `riory-portal-contact:${worksiteDifferent ? "nieuw" : projectId || customerId || addressOptions[0]?.id || "adres"}`;
+  // Fill in the contact person remembered for the chosen building, if any.
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(contactKey()) ?? "null") as { name?: string; phone?: string } | null;
+      setSiteContactName(saved?.name ?? "");
+      setSiteContactPhone(saved?.phone ?? "");
+    } catch {
+      /* storage not available */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId, customerId, worksiteDifferent]);
   const today = localToday();
   const currentAddress = (addressOptions.find((o) => o.id === customerId) ?? addressOptions[0])?.label ?? "";
   const openInvoices = data.invoices.filter((i) => i.state === "open" || i.state === "vervallen");
@@ -2876,21 +2916,45 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
                   <p className="pt-1 text-sm font-semibold text-gray-900">Of op een ander adres</p>
                 </>
               )}
-              {projects.length === 0 && <p className="text-sm font-semibold text-gray-900">Werkadres</p>}
-              {!worksiteDifferent &&
-                addressOptions.map((o) => (
-                  <OptionCard
-                    key={o.id}
-                    selected={!projectId && (addressOptions.length === 1 || customerId === o.id)}
-                    onClick={() => {
-                      setProjectId("");
-                      setCustomerId(o.id);
-                    }}
-                    icon={<MapPin className="h-4 w-4" />}
-                    label={o.label}
-                    description={projects.length ? "Uw gekende adres" : undefined}
+              {projects.length === 0 && (
+                <p className="text-sm font-semibold text-gray-900">
+                  {addressOptions.length > 1 ? "Voor welk gebouw, welke VME of welk adres?" : "Werkadres"}
+                </p>
+              )}
+              {!worksiteDifferent && addressOptions.length > 6 && (
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                  <Input
+                    className="h-11 pl-9"
+                    placeholder="Zoek op naam of adres"
+                    value={addressQuery}
+                    onChange={(e) => setAddressQuery(e.target.value)}
+                    aria-label="Zoek gebouw of adres"
                   />
-                ))}
+                </div>
+              )}
+              {!worksiteDifferent &&
+                addressOptions
+                  .filter((o) => {
+                    const q = addressQuery.trim().toLowerCase();
+                    return !q || `${o.name} ${o.label}`.toLowerCase().includes(q) || customerId === o.id;
+                  })
+                  .map((o) => {
+                    const showName = addressOptions.length > 1 && o.name && o.name.toLowerCase() !== o.label.toLowerCase();
+                    return (
+                      <OptionCard
+                        key={o.id}
+                        selected={!projectId && (addressOptions.length === 1 || customerId === o.id)}
+                        onClick={() => {
+                          setProjectId("");
+                          setCustomerId(o.id);
+                        }}
+                        icon={<MapPin className="h-4 w-4" />}
+                        label={showName ? o.name : o.label}
+                        description={showName ? o.label : projects.length ? "Uw gekende adres" : undefined}
+                      />
+                    );
+                  })}
               <OptionCard
                 selected={worksiteDifferent}
                 onClick={() => {
@@ -2898,9 +2962,17 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
                   setWorksiteDifferent(!worksiteDifferent);
                 }}
                 icon={<MapPin className="h-4 w-4" />}
-                label="Ander werkadres"
-                description="De werken zijn op een ander adres."
+                label={addressOptions.length > 1 || projects.length ? "Nieuw adres, gebouw of VME" : "Ander werkadres"}
+                description="De werken zijn op een adres dat hier nog niet staat."
               />
+              {worksiteDifferent && (
+                <Input
+                  className="h-11"
+                  placeholder="Naam van het gebouw, de VME of het project (optioneel)"
+                  value={newSiteName}
+                  onChange={(e) => setNewSiteName(e.target.value)}
+                />
+              )}
               {worksiteDifferent && (
                 <div className="grid grid-cols-[1fr_80px] gap-2">
                   <Input className="h-11" placeholder="Straat" value={worksiteStreet} onChange={(e) => setWorksiteStreet(e.target.value)} />
@@ -2909,6 +2981,24 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
                   <Input className="h-11" placeholder="Postcode" inputMode="numeric" value={worksitePostalCode} onChange={(e) => setWorksitePostalCode(e.target.value)} />
                 </div>
               )}
+              <div className="space-y-2 rounded-lg border p-3">
+                <p className="text-sm font-semibold text-gray-900">Contactpersoon ter plaatse (optioneel)</p>
+                <p className="text-xs text-gray-500">Bijvoorbeeld de conciërge, huurder of werfleider die de ploeg binnenlaat.</p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <Input className="h-11" placeholder="Naam" value={siteContactName} onChange={(e) => setSiteContactName(e.target.value)} />
+                  <Input
+                    className="h-11"
+                    placeholder="Telefoon"
+                    inputMode="tel"
+                    value={siteContactPhone}
+                    onChange={(e) => setSiteContactPhone(e.target.value)}
+                  />
+                </div>
+                <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-700">
+                  <Checkbox checked={rememberContact} onCheckedChange={(v) => setRememberContact(v === true)} />
+                  Onthouden voor dit adres
+                </label>
+              </div>
             </div>
           </div>
         );
