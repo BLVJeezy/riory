@@ -443,6 +443,25 @@ export type Database = {
         }
         Relationships: []
       }
+      portal_closed_days: {
+        Row: {
+          created_at: string
+          day: string
+          reason: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          day: string
+          reason?: string | null
+        }
+        Update: {
+          created_at?: string
+          day?: string
+          reason?: string | null
+        }
+        Relationships: []
+      }
       quote_requests: {
         Row: {
           audio_url: string | null
