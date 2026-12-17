@@ -2921,7 +2921,7 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
                   {addressOptions.length > 1 ? "Voor welk gebouw, welke VME of welk adres?" : "Werkadres"}
                 </p>
               )}
-              {!worksiteDifferent && addressOptions.length > 6 && (
+              {addressOptions.length > 6 && (
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
                   <Input
@@ -2933,8 +2933,7 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
                   />
                 </div>
               )}
-              {!worksiteDifferent &&
-                addressOptions
+              {addressOptions
                   .filter((o) => {
                     const q = addressQuery.trim().toLowerCase();
                     return !q || `${o.name} ${o.label}`.toLowerCase().includes(q) || customerId === o.id;
@@ -2944,9 +2943,10 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
                     return (
                       <OptionCard
                         key={o.id}
-                        selected={!projectId && (addressOptions.length === 1 || customerId === o.id)}
+                        selected={!worksiteDifferent && !projectId && (addressOptions.length === 1 || customerId === o.id)}
                         onClick={() => {
                           setProjectId("");
+                          setWorksiteDifferent(false);
                           setCustomerId(o.id);
                         }}
                         icon={<MapPin className="h-4 w-4" />}
