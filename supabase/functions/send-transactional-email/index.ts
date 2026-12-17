@@ -30,6 +30,35 @@ function generateToken(): string {
     .join('')
 }
 
+// Office notifications: always to Riory's own inboxes.
+const OWNER_TEMPLATES = ['appointment-notification', 'quote-notification', 'sollicitatie-notification']
+const OFFICE_INBOXES = ['afspraak@riory.be', 'info@riory.be']
+// Customer confirmations: only to the e-mail of a request that was just stored.
+const CUSTOMER_TEMPLATES: Record<string, { table: string; emailColumns: string[] }> = {
+  'afspraak-confirmation': { table: 'appointments', emailColumns: ['fact_email', 'syndicus_email'] },
+  'offerte-confirmation': { table: 'quote_requests', emailColumns: ['email'] },
+}
+
+/** Role claim of the caller's JWT (already verified by the Supabase gateway). */
+function jwtRole(authorization: string | null): string | null {
+  try {
+    const token = (authorization ?? '').replace(/^Bearer\s+/i, '')
+    const payload = token.split('.')[1]
+    if (!payload) return null
+    const json = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')))
+    return typeof json.role === 'string' ? json.role : null
+  } catch {
+    return null
+  }
+}
+
+function guardRefusal(message: string, status: number): Response {
+  return new Response(JSON.stringify({ error: message }), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  })
+}
+
 // Auth note: this function uses verify_jwt = true in config.toml, so Supabase's
 // gateway validates the caller's JWT (anon or service_role) before the request
 // reaches this code. No in-function auth check is needed.
@@ -108,6 +137,55 @@ Deno.serve(async (req) => {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       }
     )
+  }
+
+  // ---- Abuse guard -------------------------------------------------------------
+  // The anon key ships in the website, so anyone can call this function. Only server
+  // callers (service_role) may send freely. Public callers can:
+  //  - send office templates only to Riory's own inboxes (a customer address given as
+  //    recipient becomes the reply-to instead);
+  //  - send customer confirmations only to the e-mail of a request that was stored in
+  //    the last 30 minutes (id taken from the idempotency key), max 5 per address per hour;
+  //  - not use any other template.
+  const callerRole = jwtRole(req.headers.get('Authorization'))
+  const isServerCaller = callerRole === 'service_role'
+  const guardDb = createClient(supabaseUrl, supabaseServiceKey)
+  if (!isServerCaller) {
+    if (OWNER_TEMPLATES.includes(templateName)) {
+      const asked = (recipientEmail ?? '').trim().toLowerCase()
+      if (asked && !OFFICE_INBOXES.includes(asked)) {
+        if (!replyToEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(asked)) replyToEmail = asked
+        recipientEmail = ''
+      }
+      const { count: officeHour } = await guardDb
+        .from('email_send_log')
+        .select('id', { count: 'exact', head: true })
+        .in('template_name', OWNER_TEMPLATES)
+        .gte('created_at', new Date(Date.now() - 3600_000).toISOString())
+      if ((officeHour ?? 0) >= 120) return guardRefusal('Too many notifications', 429)
+    } else if (CUSTOMER_TEMPLATES[templateName]) {
+      const to = (recipientEmail ?? '').trim().toLowerCase()
+      const requestId = (idempotencyKey.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i) ?? [])[0]
+      if (!to || !requestId) return guardRefusal('Not allowed', 403)
+      const rule = CUSTOMER_TEMPLATES[templateName]
+      const { data: row } = await guardDb
+        .from(rule.table)
+        .select(['created_at', ...rule.emailColumns].join(', '))
+        .eq('id', requestId)
+        .maybeSingle()
+      const r = row as Record<string, string | null> | null
+      const fresh = !!r?.created_at && Date.now() - Date.parse(r.created_at) < 30 * 60_000
+      const matches = !!r && rule.emailColumns.some((c) => (r[c] ?? '').trim().toLowerCase() === to)
+      if (!fresh || !matches) return guardRefusal('Not allowed', 403)
+      const { count: perAddress } = await guardDb
+        .from('email_send_log')
+        .select('id', { count: 'exact', head: true })
+        .eq('recipient_email', recipientEmail)
+        .gte('created_at', new Date(Date.now() - 3600_000).toISOString())
+      if ((perAddress ?? 0) >= 5) return guardRefusal('Too many mails to this address', 429)
+    } else {
+      return guardRefusal('Not allowed', 403)
+    }
   }
 
   // Resolve effective recipient: caller-provided recipientEmail wins when set,
@@ -327,8 +405,7 @@ Deno.serve(async (req) => {
   })
 
   // Owner-notificaties: van noreply@, reply-to = klant. Klantbevestigingen: van afspraak@, reply-to = info@.
-  const ownerTemplates = ['appointment-notification', 'quote-notification', 'sollicitatie-notification']
-  const isOwner = ownerTemplates.includes(templateName)
+  const isOwner = OWNER_TEMPLATES.includes(templateName)
   const from = isOwner ? 'RIORY <noreply@riory.be>' : 'RIORY <afspraak@riory.be>'
   const reply_to = replyToEmail || (isOwner ? effectiveRecipient : 'info@riory.be')
 

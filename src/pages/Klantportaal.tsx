@@ -1786,7 +1786,8 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
 
   const [description, setDescription] = useState("");
   const [contactPhone, setContactPhone] = useState(data.customer?.phone ?? "");
-  const [customerId, setCustomerId] = useState(data.customer?.id ?? "");
+  // With several buildings/VMEs the customer must pick one; one known address is chosen for them.
+  const [customerId, setCustomerId] = useState(data.customers.length === 1 ? (data.customer?.id ?? "") : "");
   const [urgent, setUrgent] = useState(false);
   const [worksiteDifferent, setWorksiteDifferent] = useState(false);
   const [projectId, setProjectId] = useState("");
@@ -1997,7 +1998,8 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
     const seen = new Map<string, { id: string; label: string; name: string }>();
     for (const c of data.customers) {
       const label = `${[c.street, c.house_number].filter(Boolean).join(" ") || c.name}${c.city ? `, ${c.city}` : ""}`;
-      const key = label.trim().toLowerCase();
+      // Name + address: VMEs that share the syndicus office address stay separate choices.
+      const key = `${c.name}|${label}`.trim().toLowerCase();
       if (!seen.has(key)) seen.set(key, { id: c.id, label, name: c.name });
     }
     return [...seen.values()];
@@ -2618,8 +2620,10 @@ function PortalView({ data: rawData, onReload, onLogout }: { data: PortalOvervie
     }
     if (s === 3 && description.trim().length < 5) return "Geef een korte omschrijving van het probleem.";
     if (s === 5 && worksiteDifferent && (!worksiteStreet.trim() || !worksiteCity.trim())) return "Vul straat en gemeente van het werkadres in.";
-    if (s === 5 && (data.projects?.length ?? 0) > 0 && !worksiteDifferent && !projectId && !customerId && addressOptions.length > 1)
-      return "Kies bij welke werf of op welk adres de werken zijn.";
+    if (s === 5 && !worksiteDifferent && !projectId && addressOptions.length === 0)
+      return "Vul het adres in waar de werken zijn.";
+    if (s === 5 && !worksiteDifferent && !projectId && addressOptions.length > 1 && !customerId)
+      return "Kies voor welk gebouw, welke VME of welk adres de werken zijn.";
     return null;
   };
   const goStep = (s: number) => {
